@@ -2649,6 +2649,9 @@ targets:
     audit_log: [system log, okta system log]
     application: [app integrations, okta apps]
     authentication_method: [authenticators]
+  variants:
+  - {id: workflows, name: Okta Workflows, aliases: [okta workflows, okta workflow, okta workflows 
+        tables, okta workflows flows]}
 - {id: okta_auth0, name: Auth0, class: saas.identity, aliases: [auth0, okta customer identity, okta 
       auth0]}
 - {id: ping_identity, name: Ping Identity, class: saas.identity, aliases: [ping identity, pingone, 
@@ -2707,6 +2710,8 @@ targets:
 - {id: confluence, name: Atlassian Confluence, class: saas.work_management, aliases: [confluence, 
       confluence cloud]}
 - {id: servicenow, name: ServiceNow, class: saas.work_management, aliases: [servicenow]}
+- {id: halopsa, name: HaloPSA, class: saas.work_management, aliases: [halopsa, halo psa, 
+      haloitsm, halo itsm]}
 - {id: zendesk, name: Zendesk, class: saas.work_management, aliases: [zendesk]}
 - {id: monday_com, name: Monday.com, class: saas.work_management, aliases: [monday, monday.com]}
 - {id: smartsheet, name: Smartsheet, class: saas.work_management, aliases: [smartsheet]}
@@ -2912,7 +2917,8 @@ targets:
       openstack cinder, mirantis cloud platform, openstack nova, red hat openstack platform]}
 - {id: vergeos, name: VergeOS, class: virtualization.hypervisor, aliases: [vergeos, verge.io]}
 - {id: platform9, name: Platform9, class: virtualization.hypervisor, aliases: [platform9]}
-- {id: kvm, name: KVM, class: virtualization.hypervisor, aliases: [kvm, linux kvm, qemu, libvirt]}
+- {id: kvm, name: KVM, class: virtualization.hypervisor, aliases: [kvm, linux kvm, qemu, libvirt], 
+    lookup_aliases: [genuine qemu]}
 - {id: kubernetes_generic, name: Kubernetes, class: kubernetes, aliases: [kubernetes, k8s, 
       kubernetes clusters, kubernetes applications]}
 - {id: red_hat_openshift, name: Red Hat OpenShift, class: kubernetes, aliases: [openshift, red hat 
@@ -2939,7 +2945,7 @@ targets:
       database, oracle rac, rman, oracle recovery manager (rman), oracle rman, oracle asm, oracle 
       fail safe, oracle rac one node, oracle real application clusters]}
 - {id: postgresql, name: PostgreSQL, class: app.database, aliases: [postgres, postgresql, edb 
-      postgres advanced server, patroni]}
+      postgres advanced server, patroni], lookup_aliases: [enterprise postgres]}
 - {id: mysql, name: MySQL, class: app.database, aliases: [mysql]}
 - {id: mariadb, name: MariaDB, class: app.database, aliases: [mariadb]}
 - {id: mongodb, name: MongoDB, class: app.database, aliases: [mongodb, mongo, mongodb ops manager]}
@@ -3015,6 +3021,7 @@ targets:
     photon 3.0, photon 4.0, rancheros, rocky linux 10, rocky linux 8, rocky linux 9, rocky linux 9.4,
     suse, ubuntu 14.04 lts, ubuntu 16.04, ubuntu 20.04 lts, ubuntu 22.04 lts, ubuntu 24, ubuntu 
       24.04, ubuntu 24.04 lts, xfs]
+  lookup_aliases: [lvm]
   variants:
   - {id: linux_on_power, name: Linux on IBM Power, aliases: [linux on power, linux on ibm power, 
         linux on powerpc]}
@@ -3121,6 +3128,8 @@ targets:
 - {id: hdfs, name: Hadoop Distributed File System (HDFS), class: file, aliases: [hdfs, hadoop]}
 - {id: workday, name: Workday, class: saas.other, aliases: [workday]}
 - {id: freebsd, name: FreeBSD, class: endpoint.server, aliases: [freebsd]}
+- {id: zfs, name: ZFS / OpenZFS file systems, class: file, aliases: [zfs, openzfs, zfs file system, 
+      zfs file systems, zfs datasets, zfs pools, zfs on linux, zpool]}
 - {id: microsoft_365.viva_engage, name: Viva Engage, class: saas.productivity, aliases: [viva engage,
     yammer]}
 - {id: alibaba_cloud.oss, name: Alibaba Cloud OSS, class: cloud.object, aliases: [alibaba cloud oss]}
@@ -3319,6 +3328,15 @@ targets:
 - {id: aws.iam, name: AWS IAM, class: saas.identity, aliases: [aws iam, aws identity and access 
       management]}
 - {id: aws.secrets_manager, name: AWS Secrets Manager, class: cloud, aliases: [aws secrets manager]}
+- {id: aws.kms, name: AWS Key Management Service (KMS), class: cloud, aliases: [aws kms, amazon kms, 
+      aws key management service, aws kms keys, aws kms key, aws kms customer managed keys]}
+- {id: aws.guardduty, name: Amazon GuardDuty, class: cloud, aliases: [amazon guardduty, aws 
+      guardduty, guardduty, guardduty malware protection, guardduty malware protection for aws 
+      backup]}
+- {id: aws.eventbridge, name: Amazon EventBridge, class: cloud, aliases: [amazon eventbridge, aws 
+      eventbridge, eventbridge]}
+- {id: aws.cloudwatch, name: Amazon CloudWatch, class: cloud, aliases: [amazon cloudwatch, aws 
+      cloudwatch, cloudwatch, cloudwatch logs, cloudwatch metrics, cloudwatch alarms]}
 - {id: azure.mariadb, name: Azure Database for MariaDB, class: cloud.database, aliases: [azure 
       database for mariadb]}
 - {id: azure.queue_storage, name: Azure Queue Storage, class: cloud, aliases: [azure queue storage]}
@@ -3514,7 +3532,8 @@ targets:
 - {id: microsoft_remote_desktop_services, name: Microsoft Remote Desktop Services, class: 
     endpoint.server, aliases: [remote desktop services, microsoft remote desktop services]}
 - {id: sap_on_db2, name: SAP on Db2, class: app.enterprise, aliases: [sap on db2, sap for db2]}
-- {id: scality_ring, name: Scality RING, class: cloud.object, aliases: [scality ring]}
+- {id: scality_ring, name: Scality RING, class: cloud.object, aliases: [scality ring], lookup_aliases: [
+      scality]}
 - {id: scylladb, name: ScyllaDB, class: app.database, aliases: [scylladb, scylla]}
 - {id: seagate_lyve_cloud, name: Seagate Lyve Cloud, class: cloud.object, aliases: [seagate lyve 
       cloud, lyve cloud]}
