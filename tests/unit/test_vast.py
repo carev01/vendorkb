@@ -13,7 +13,11 @@ GROUP = {"id": 7, "endpoint_id": 44, "endpoint_name": "ex",
 class FakeVast:
     """Answers the proxy with ``proxy`` statuses in turn; workers from ``workers`` in turn."""
 
-    def __init__(self, proxy, workers=(), machines=None, workers_status=200):
+    def __init__(self, proxy, workers=(), machines=None, workers_status=200, credit=20.0,
+                 state="active", account_status=200):
+        self.credit = credit
+        self.state = state
+        self.account_status = account_status
         self.proxy = list(proxy)
         self.workers = list(workers)
         self.machines = machines or {}
@@ -30,6 +34,16 @@ class FakeVast:
         if url == f"{vast.CONSOLE}/autojobs/":
             return httpx.Response(200, json={"results": [dict(GROUP), {"id": 8,
                                                          "endpoint_name": "other"}]})
+        if url == f"{vast.CONSOLE}/users/current/":
+            if self.account_status != 200:
+                return httpx.Response(self.account_status)
+            return httpx.Response(200, json={"credit": self.credit, "balance": 0})
+        if url == f"{vast.CONSOLE}/endptjobs/":
+            if self.account_status != 200:
+                return httpx.Response(self.account_status)
+            return httpx.Response(200, json={"results": [
+                {"id": 43, "endpoint_name": "other", "endpoint_state": "stopped"},
+                {"id": 44, "endpoint_name": "ex", "endpoint_state": self.state}]})
         if url == f"{vast.ROUTE}/get_endpoint_workers/":
             if self.workers_status != 200:
                 return httpx.Response(self.workers_status)
@@ -132,3 +146,33 @@ async def test_release_of_an_empty_endpoint_destroys_nothing():
     fake = FakeVast([200])
     assert await vast.release("ex", "vk", transport=httpx.MockTransport(fake)) == []
     assert not fake.of("DELETE")
+
+
+async def test_a_credit_below_the_floor_fails_before_any_request():
+    fake = FakeVast([504], credit=0.88)
+    with pytest.raises(vast.VastError, match=r"credit is \$0.88, below the \$5"):
+        await wake(fake)
+    assert not fake.of("POST", vast.PROXY)  # no hour of 504s
+
+
+async def test_a_stopped_endpoint_is_set_active_before_the_first_request():
+    fake = FakeVast([200], state="stopped")
+    report = await wake(fake)
+    assert report.activated and report.credit_usd == 20.0
+    (put,) = fake.of("PUT")
+    assert put[1] == f"{vast.CONSOLE}/endptjobs/44/"  # this endpoint, not the other one
+    assert put[2]["endpoint_state"] == "active" and put[2]["endptjob_id"] == 44
+    assert put[2]["cold_workers"] is None and put[2]["max_workers"] is None  # left as they are
+    assert fake.calls.index(fake.of("PUT")[0]) < fake.calls.index(fake.of("POST", vast.PROXY)[0])
+
+
+async def test_an_active_endpoint_is_left_alone():
+    fake = FakeVast([200])
+    report = await wake(fake)
+    assert not report.activated and not fake.of("PUT")
+
+
+async def test_account_checks_that_fail_do_not_stop_the_wake():
+    fake = FakeVast([504, 200], account_status=500)
+    report = await wake(fake)
+    assert report.attempts == 2 and report.credit_usd is None and not report.activated
