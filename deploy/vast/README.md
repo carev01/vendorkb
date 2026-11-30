@@ -114,3 +114,9 @@ effort, a failure is logged). Each due run therefore starts from a fresh worker,
 of about 4 min, and pays neither the 300 s idle timeout nor any storage between runs. A refresh
 of a few hundred chunks is one cold start and a few minutes of extraction: well under $1.
 9,555 chunks (24 Nov 2026) took 85 min.
+
+Keep at least $5 of credit on the account: below it Vast starts no worker (the proxy only
+answers 504) and stops the endpoint, which stays stopped after a top-up. The wake therefore
+reads the credit first and fails at once below $5 (`MIN_CREDIT_USD`), and sets a stopped
+endpoint `active`. The 29 Nov 2026 refresh, before that check, waited its whole hour at
+$0.88 of credit.

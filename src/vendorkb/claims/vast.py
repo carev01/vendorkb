@@ -21,6 +21,14 @@ Scaled to zero, Vast only stops a worker (``cold_workers`` 0 notwithstanding): a
 keeps billing for its disk (about $0.03 an hour at 60 GB) and its GPU may be rented by someone
 else before the next wake. ``release`` destroys the endpoint's workers once a refresh is done
 with them; the next wake recruits a fresh one (a cold start of a few minutes).
+
+Before its first request ``wake`` checks the account: Vast starts no worker while the credit is
+below ``MIN_CREDIT_USD`` (it answers "insufficient credit" and the proxy just keeps answering
+504), so a low balance fails the wake at once instead of after ``timeout_s``. Vast also stops
+the endpoint when the credit runs out and leaves it stopped after a top-up; a stopped endpoint
+recruits no new worker, so ``wake`` sets it ``active`` (with ``cold_workers`` and ``min_load``
+0 an active endpoint with no traffic still has no worker). Both checks are best effort: a
+failing account or endpoint call is logged and the wake goes on.
 """
 from __future__ import annotations
 
@@ -41,6 +49,7 @@ READY = frozenset({"idle", "busy", "ready", "running", "active"})
 FAILED = frozenset({"error", "rebooting"})
 WAITING = frozenset({502, 503, 504, 520, 522, 524})  # no worker ready yet: ask again
 MAX_EXCLUDED = 50
+MIN_CREDIT_USD = 5.0  # Vast's floor for starting a worker (HTTP 403 below it, 2026-11-30)
 
 
 def proxy_url(endpoint: str) -> str:
@@ -54,6 +63,8 @@ class WakeReport:
     attempts: int = 0
     destroyed: list[int] = field(default_factory=list)  # worker (instance) ids
     excluded: list[int] = field(default_factory=list)  # machine ids added to the filter
+    credit_usd: float | None = None  # the account's credit before the first request
+    activated: bool = False  # the endpoint was stopped or suspended and set active
 
 
 class VastError(RuntimeError):
@@ -100,6 +111,28 @@ class Vast:
         mid = inst.get("machine_id") if isinstance(inst, dict) else None
         return int(mid) if mid is not None else None
 
+    async def credit(self) -> float:
+        data = await self._json("GET", f"{CONSOLE}/users/current/")
+        return float(data["credit"])
+
+    async def endpoint_state(self, endpoint_id: int) -> str | None:
+        data = await self._json("GET", f"{CONSOLE}/endptjobs/")
+        for e in data.get("results", []) if isinstance(data, dict) else data:
+            if int(e.get("id", -1)) == endpoint_id:
+                return str(e.get("endpoint_state"))
+        return None
+
+    async def activate(self, endpoint_id: int) -> None:
+        # the body the vastai CLI sends (`update endpoint --endpoint_state active`): None
+        # leaves a setting as it is
+        unchanged = dict.fromkeys(
+            ("min_load", "min_cold_load", "target_util", "cold_mult", "cold_workers",
+             "max_workers", "endpoint_name", "max_queue_time", "target_queue_time",
+             "inactivity_timeout"))
+        await self._json("PUT", f"{CONSOLE}/endptjobs/{endpoint_id}/", json={
+            "client_id": "me", "endptjob_id": endpoint_id, **unchanged,
+            "endpoint_state": "active", "autoscaler_instance": "prod"})
+
     async def destroy(self, instance_id: int) -> None:
         await self._json("DELETE", f"{CONSOLE}/instances/{instance_id}/", json={})
 
@@ -129,6 +162,27 @@ async def _probe(http: httpx.AsyncClient, url: str, model: str) -> int | None:
         log.info("vast: no answer yet (%s)", type(e).__name__)
         return None
     return r.status_code
+
+
+async def _preflight(vast: Vast, group: dict[str, Any], report: WakeReport) -> None:
+    """Fail at once on a credit Vast will start no worker with; set a stopped endpoint
+    active. A failing call is logged, never fatal."""
+    try:
+        report.credit_usd = await vast.credit()
+    except (VastError, httpx.HTTPError, KeyError, TypeError, ValueError) as e:
+        log.warning("vast: could not read the account credit: %s", e)
+    if report.credit_usd is not None and report.credit_usd < MIN_CREDIT_USD:
+        raise VastError(f"the Vast credit is ${report.credit_usd:.2f}, below the "
+                        f"${MIN_CREDIT_USD:.0f} Vast needs to start a worker: add credit")
+    endpoint_id = int(group["endpoint_id"])
+    try:
+        state = await vast.endpoint_state(endpoint_id)
+        if state is not None and state != "active":
+            log.warning("vast: endpoint %d is %s; setting it active", endpoint_id, state)
+            await vast.activate(endpoint_id)
+            report.activated = True
+    except (VastError, httpx.HTTPError) as e:
+        log.warning("vast: could not check the endpoint state: %s", e)
 
 
 async def _supervise(vast: Vast, group: dict[str, Any], search_params: str,
@@ -185,6 +239,7 @@ async def wake(endpoint: str, api_key: str, *, model: str, search_params: str,
             headers={"Authorization": f"Bearer {api_key}"}, timeout=probe_timeout_s,
             transport=transport) as http:
         group = await vast.workergroup(endpoint)
+        await _preflight(vast, group, report)
         while True:
             report.attempts += 1
             status = await _probe(http, url, model)
