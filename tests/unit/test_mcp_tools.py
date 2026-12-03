@@ -44,6 +44,9 @@ def _hit(n: int, text: str = "Passage text.", superseded: bool = False) -> Hit:
                superseded=superseded)
 
 
+GONE = "75f519a8-0000-0000-0000-000000000000"  # a well-formed id no chunk has
+
+
 class FakeBackend:
     def __init__(self, *, caps=None, hits=None, answer=None, fail=None, topics=(),
                  evidence=None):
@@ -335,7 +338,7 @@ async def test_search_docs_and_read_section():
         assert backend.calls[-1] == ("section", "k2", "1")
         assert "earlier version" not in r.content[0].text
         assert [x["superseded"] for x in r.structured_content["chunks"]] == [False] * 3
-        r = await c.call_tool("read_section", {"chunk_id": "gone"})
+        r = await c.call_tool("read_section", {"chunk_id": GONE})
         assert r.is_error and "search again" in r.content[0].text
 
 
@@ -539,14 +542,54 @@ async def test_topic_and_dimension_are_exclusive(ransomware):
     assert backend.calls == []
 
 
-async def test_unknown_topic_lists_the_known_ones(ransomware):
-    backend = FakeBackend(topics=[ransomware])
+def _no_dimension(f):
+    """A fake capabilities result: the dimension filter names no taxonomy entity."""
+    if f.dimension is not None:
+        return CapResult(hint="No taxonomy entity matches", unresolved=[f"dimension {f.dimension!r}"])
+    return CapResult(facts=[_fact()])
+
+
+async def test_unknown_topic_lists_the_known_ones_and_the_matching_dimensions(ransomware):
+    backend = FakeBackend(caps=_no_dimension, topics=[ransomware])
     async with Client(ms.build_server(backend)) as c:
         r = await c.call_tool("query_capabilities", {"topic": "tape drives"})
     assert r.is_error
     text = r.content[0].text
-    assert "'tape drives'" in text and "ransomware_protection (Ransomware protection)" in text
-    assert [c[0] for c in backend.calls] == ["topics"]  # no capabilities query
+    assert "unknown topic 'tape drives', and no dimension has that id or alias" in text
+    assert "ransomware_protection (Ransomware protection)" in text
+    assert "Dimensions matching it: security.immutability (use one as dimension=...)" in text
+    assert [c[0] for c in backend.calls] == ["topics", "capabilities", "dimensions"]
+    assert backend.calls[1][1].dimension == "tape drives"
+    assert backend.calls[2][1:3] == ("tape drives", None)
+
+
+async def test_unknown_topic_without_matching_dimensions_points_to_list_dimensions(ransomware):
+    backend = FakeBackend(caps=_no_dimension, topics=[ransomware])
+
+    async def none(query, family, limit):
+        return []
+    backend.dimensions = none
+    async with Client(ms.build_server(backend)) as c:
+        r = await c.call_tool("query_capabilities", {"topic": "Government Cloud FedRAMP"})
+    assert r.is_error and "list_dimensions(query=...) finds dimension ids" in r.content[0].text
+
+
+async def test_a_topic_that_is_a_dimension_is_read_as_one(ransomware):
+    """Agents pass "immutability" or "legal hold" as a topic (2026-12-03)."""
+    backend = FakeBackend(caps=CapResult(facts=[_fact()]), topics=[ransomware])
+    async with Client(ms.build_server(backend)) as c:
+        r = await c.call_tool("query_capabilities", {"topic": " legal hold ", "vendor": "Examplevendor",
+                                                     "limit": 5})
+    assert not r.is_error
+    [(_, f, limit)] = [c for c in backend.calls if c[0] == "capabilities"]
+    assert (f.dimension, f.dimension_ids, f.vendor, limit) == (
+        "legal hold", None, ("Examplevendor",), 5)
+    text = r.content[0].text
+    assert text.startswith("Note: 'legal hold' is not a topic (known topics: "
+                           "ransomware_protection (Ransomware protection)), so it was read as "
+                           "dimension.\n")
+    assert "[1] Examplevendor" in text
+    assert r.structured_content["note"].startswith("Note: 'legal hold' is not a topic")
 
 
 async def test_a_topic_failure_is_reported(ransomware):
@@ -589,11 +632,11 @@ async def test_list_dimensions_without_a_topic_match_is_unchanged(ransomware, ar
 
 
 async def test_an_aspect_name_does_not_resolve_a_topic(ransomware):
-    backend = FakeBackend(topics=[ransomware])
+    backend = FakeBackend(caps=_no_dimension, topics=[ransomware])
     async with Client(ms.build_server(backend)) as c:
         r = await c.call_tool("query_capabilities", {"topic": "Immutability / WORM"})
     assert r.is_error and "unknown topic" in r.content[0].text
-    assert [c[0] for c in backend.calls] == ["topics"]
+    assert not [c for c in backend.calls if c[0] == "capabilities_many"]
 
 
 async def test_unresolved_filters_are_reported_once_and_the_other_aspects_do_not_run(ransomware):
@@ -671,8 +714,21 @@ async def test_read_document_marks_an_earlier_version():
 
 async def test_read_document_unknown_chunk_is_an_error():
     async with Client(ms.build_server(FakeBackend())) as c:
-        r = await c.call_tool("read_document", {"chunk_id": "gone"})
+        r = await c.call_tool("read_document", {"chunk_id": GONE})
     assert r.is_error and "search again" in r.content[0].text
+    assert "copied whole" in r.content[0].text
+
+
+@pytest.mark.parametrize("tool", ["read_section", "read_document"])
+@pytest.mark.parametrize("chunk_id", ["31372347", "search:discover", "a2cbd7c3", ""])
+async def test_an_id_that_is_not_a_chunk_id_says_so(tool, chunk_id):
+    """Agents pass numbers, tool names and shortened ids (2026-12-03)."""
+    async with Client(ms.build_server(FakeBackend())) as c:
+        r = await c.call_tool(tool, {"chunk_id": chunk_id})
+    assert r.is_error
+    text = r.content[0].text
+    assert f"{chunk_id!r} is not a chunk id: chunk ids are UUIDs" in text
+    assert "copy one whole" in text and "failed" not in text
 
 
 # --- gather_evidence: the passages without the answer model (BACKLOG 42) ----------------------

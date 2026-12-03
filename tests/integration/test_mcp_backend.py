@@ -96,6 +96,10 @@ async def test_browse_query_search_and_read(vkb_dsn, backend):
     [hit] = await backend.section(found.hits[0].chunk_id, "1")
     assert hit.chunk_id == found.hits[0].chunk_id and hit.url == "http://docs/okta"
     assert await backend.section("00000000-0000-0000-0000-000000000000", "0") == []
+    # an id of another form is no chunk, not a database error (2026-12-03)
+    for bad in ("31372347", "search:discover", ""):
+        assert await backend.section(bad, "page") == []
+    assert await backend.section(f" {hit.chunk_id} ", "0")  # copied with spaces
 
 
 async def test_capfilter_dimension_ids(vkb_dsn):
