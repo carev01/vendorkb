@@ -32,7 +32,7 @@ from vendorkb import metrics
 from vendorkb.answer import REFUSAL
 from vendorkb.claims.extract import SUPPORT_VALUES
 from vendorkb.config import VendorkbSettings
-from vendorkb.mcp_backend import Backend
+from vendorkb.mcp_backend import Backend, is_chunk_id
 from vendorkb.search import Hit
 from vendorkb.taxonomy.capabilities import CapFilter, CapResult, Fact
 from vendorkb.taxonomy.load import Topic
@@ -140,6 +140,18 @@ def _section(target: str | None) -> str | None:
         return None
     key = "-".join(target.strip().lower().replace("_", " ").replace("-", " ").split())
     return key if key in SECTIONS else None
+
+
+def _no_chunk(chunk_id: str) -> ToolError:
+    """The error for a chunk id that names no chunk: an id of the wrong form (agents shorten
+    or invent ids), or one a newer sync replaced."""
+    if not is_chunk_id(chunk_id):
+        return ToolError(f"{chunk_id!r} is not a chunk id: chunk ids are UUIDs (such as "
+                         "0b5c3e2a-7d41-4f0e-9a6b-1c2d3e4f5a6b) as search_docs, read_section, "
+                         "gather_evidence and answer_question's sources print them; copy one "
+                         "whole")
+    return ToolError(f"no chunk {chunk_id!r} (it may have been replaced by a newer sync, or "
+                     "the id was not copied whole; search again)")
 
 
 def _fail(tool: str, e: Exception) -> ToolError:
@@ -572,6 +584,32 @@ def build_server(backend: Backend, label: str = "main",
         except Exception as exc:
             log.debug("metrics: vendor filter not counted: %s", exc)
 
+    async def _as_dimension(term: str, known: list[Topic], base: CapFilter,
+                            limit: int) -> tuple[str, dict[str, Any]]:
+        """A `topic` that names no topic (agents pass "immutability" or "legal hold" there) is
+        read as the dimension of that id or alias, with a note saying so. When no dimension
+        has it either, the error lists the known topics and the dimensions that match it."""
+        listing = ", ".join(f"{t.id} ({t.name})" for t in known) or "none defined"
+        try:
+            res = await backend.capabilities(dataclasses.replace(base, dimension=term), limit)
+        except Exception as e:
+            raise _fail("query_capabilities", e) from e
+        if f"dimension {term!r}" not in res.unresolved:
+            note = (f"Note: {term!r} is not a topic (known topics: {listing}), so it was read as "
+                    "dimension.")
+            text, structured = format_capabilities(res, limit)
+            return f"{note}\n{text}", {**structured, "note": note}
+        try:
+            near = [d["id"] for d in await backend.dimensions(term, None, 8)]
+        except Exception as e:  # the suggestions are a courtesy: the error stands without them
+            log.warning("mcp: no dimension suggestions for %r: %s", term, e)
+            near = []
+        raise ToolError(
+            f"unknown topic {term!r}, and no dimension has that id or alias; known topics: "
+            f"{listing}. "
+            + (f"Dimensions matching it: {', '.join(near)} (use one as dimension=...)."
+               if near else "list_dimensions(query=...) finds dimension ids by name."))
+
     async def _topic_facts(term: str, base: CapFilter, limit: int) -> tuple[str, dict[str, Any]]:
         """The facts of the topic ``term`` names (an id, a name or a trigger): one query per
         aspect on one connection, each with ``base``'s filters on the aspect's dimensions and
@@ -582,8 +620,7 @@ def build_server(backend: Backend, label: str = "main",
         except Exception as e:
             raise _fail("query_capabilities", e) from e
         if not (found := match_topics(term, known)):
-            listing = ", ".join(f"{t.id} ({t.name})" for t in known) or "none defined"
-            raise ToolError(f"unknown topic {term!r}; known topics: {listing}")
+            return await _as_dimension(term, known, base, limit)
         topic = found[0]
         share = max(1, limit // max(1, len(topic.aspects)))
         try:
@@ -751,8 +788,7 @@ def build_server(backend: Backend, label: str = "main",
             except Exception as e:
                 raise _fail("read_section", e) from e
             if not hits:
-                raise ToolError(f"no chunk {chunk_id!r} (it may have been replaced by a newer sync;"
-                                " search again)")
+                raise _no_chunk(chunk_id)
             text = _page_head(hits[0]) + "\n\n" + "\n\n".join(x.text for x in hits)
             chunks = [{**row, "superseded": x.superseded}
                       for row, x in zip(format_hits(hits)[1], hits, strict=True)]
@@ -769,8 +805,7 @@ def build_server(backend: Backend, label: str = "main",
             except Exception as e:
                 raise _fail("read_document", e) from e
             if not hits:
-                raise ToolError(f"no chunk {chunk_id!r} (it may have been replaced by a newer sync;"
-                                " search again)")
+                raise _no_chunk(chunk_id)
             parts = _parts(hits)
             if not 1 <= part <= len(parts):
                 raise ToolError(f"part {part} does not exist: this page has parts 1-{len(parts)}")

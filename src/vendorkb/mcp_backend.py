@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 import time
+import uuid
 from typing import Any, Literal, Protocol
 
 from openai import AsyncOpenAI
@@ -28,6 +29,15 @@ from vendorkb.topics import load_topics
 Expand = Literal["0", "1", "full", "page"]
 EVIDENCE_TTL = 600.0  # seconds a question's evidence is kept for its later parts
 EVIDENCE_KEPT = 32  # questions kept at most
+
+
+def is_chunk_id(chunk_id: str) -> bool:
+    """Whether ``chunk_id`` has the form of a chunk id (a UUID)."""
+    try:
+        uuid.UUID(chunk_id.strip())
+    except (ValueError, AttributeError):
+        return False
+    return True
 
 
 class Backend(Protocol):
@@ -194,9 +204,11 @@ class DbBackend:
             await conn.close()
 
     async def section(self, chunk_id: str, expand: Expand) -> list[Hit]:
+        if not is_chunk_id(chunk_id):  # agents invent ids: never a database error
+            return []
         conn = await connect(self.settings.vendorkb_dsn)
         try:
-            return await read_section(conn, chunk_id, expand)
+            return await read_section(conn, chunk_id.strip(), expand)
         finally:
             await conn.close()
 

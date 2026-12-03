@@ -74,6 +74,10 @@ stack.
     - Public route for Copilot Studio: `https://vendorkb.area51.pp.ua/mcp` (Helm
       `mcp.publicIngress`, only `/mcp`, Cloudflare free plan with no WAF rules).
     - `read_document` returns a cited page's full stored text in parts of `PART_CHARS`.
+    - Agents misuse arguments, so the tools read them leniently: a `query_capabilities` `topic`
+      that names no topic is read as a dimension id or alias (with a note), and failing that
+      the error lists the dimensions matching it; a chunk id that is not a UUID gets a "not a
+      chunk id" error and never reaches the database.
     - `gather_evidence` returns `answer_question`'s evidence (whole passages) without the
       written answer, in parts, for an agent that writes itself (optional: the 2026-11-10 pilot found it as
       accurate as relaying, with weaker citations and no faster).
