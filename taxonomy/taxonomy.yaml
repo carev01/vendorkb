@@ -2448,6 +2448,7 @@ classes:
   - {id: container, name: System container, aliases: [containers]}
   - {id: host, name: Hypervisor host, aliases: [hosts]}
   - {id: virtual_datacenter, name: Virtual datacenter, aliases: [org vdcs]}
+  - {id: volume_group, name: Volume group, aliases: [volume groups]}
 - id: kubernetes
   name: Kubernetes
   definition: Kubernetes clusters, distributions and managed services.
@@ -2467,6 +2468,8 @@ classes:
         custom resources]}
   - {id: container_image, name: Container image, aliases: [images, imagestreams]}
   - {id: etcd, name: etcd, aliases: [etcd]}
+  - {id: helm_release, name: Helm release, aliases: [helm releases, helm charts, helm-based 
+        applications, helm applications]}
 - id: kubernetes.vm
   name: Virtual machines on Kubernetes
   definition: Virtual machines run on Kubernetes through KubeVirt-based platforms.
@@ -2701,10 +2704,12 @@ targets:
 - {id: gitlab, name: GitLab, class: saas.devops, aliases: [gitlab]}
 - {id: bitbucket, name: Atlassian Bitbucket, class: saas.devops, aliases: [bitbucket]}
 - {id: azure_devops, name: Azure DevOps, class: saas.devops, aliases: [azure devops, azure repos, 
-      ado]}
+      ado], lookup_aliases: [azure devops server, devops server]}
 - {id: jira, name: Atlassian Jira, class: saas.work_management, aliases: [jira, jira software, jira 
-      cloud], variants: [{id: product_discovery, name: Jira Product Discovery, aliases: [jira 
-          product discovery]}]}
+      cloud], lookup_aliases: [jira work management], variants: [{id: product_discovery, name: 
+        Jira Product Discovery, aliases: [jira product discovery]}, {id: xray, name: Xray Test 
+        Management for Jira, aliases: [xray for jira, xray test management, xray test management 
+          for jira]}]}
 - {id: jira_service_management, name: Jira Service Management, class: saas.work_management, aliases: [
     jira service management, jsm, jira service desk]}
 - {id: confluence, name: Atlassian Confluence, class: saas.work_management, aliases: [confluence, 
@@ -2894,10 +2899,12 @@ targets:
         Azure Local, aliases: [azure local, azure local vms, azure stack hci, microsoft azure local]}]}
 - {id: nutanix_ahv, name: Nutanix AHV, class: virtualization.hypervisor, aliases: [ahv, nutanix ahv, 
       nutanix, nutanix prism central, ahv virtual machines, citrix ahv, nutanix aos, nutanix 
-      community edition, nutanix prism, nutanix prism element, prism element]}
+      community edition, nutanix prism, nutanix prism element, prism element], object_aliases: {
+    volume_group: [nutanix volume groups, nutanix volume group]}}
 - {id: proxmox_ve, name: Proxmox VE, class: virtualization.hypervisor, aliases: [proxmox, proxmox ve]}
 - {id: red_hat_virtualization, name: Red Hat Virtualization, class: virtualization.hypervisor, 
-    aliases: [red hat virtualization, rhv, rhev, rhv/ovirt, red hat virtualization/ovirt]}
+    aliases: [red hat virtualization, rhv, rhev, rhv/ovirt, red hat virtualization/ovirt], 
+    lookup_aliases: [ovirt/rhv/olvm, rhv/ovirt/olvm]}
 - {id: oracle_linux_virtualization, name: Oracle Linux Virtualization Manager, class: 
     virtualization.hypervisor, aliases: [olvm, oracle linux virtualization manager, oracle linux vm, 
       oracle vm, oracle vm server]}
@@ -2920,10 +2927,12 @@ targets:
 - {id: kvm, name: KVM, class: virtualization.hypervisor, aliases: [kvm, linux kvm, qemu, libvirt], 
     lookup_aliases: [genuine qemu]}
 - {id: kubernetes_generic, name: Kubernetes, class: kubernetes, aliases: [kubernetes, k8s, 
-      kubernetes clusters, kubernetes applications]}
+      kubernetes clusters, kubernetes applications], object_aliases: {helm_release: [helm, 
+        helm release, helm releases, helm chart, helm charts]}}
 - {id: red_hat_openshift, name: Red Hat OpenShift, class: kubernetes, aliases: [openshift, red hat 
       openshift, ocp, openshift container platform, red hat openshift container platform, red hat 
-      openshift on ibm cloud], variants: [{id: rosa, name: Red Hat OpenShift Service on AWS, aliases: []}]}
+      openshift on ibm cloud], lookup_aliases: [red hat advanced cluster management, red hat 
+      advanced cluster management for kubernetes, openshift acm, rhacm], variants: [{id: rosa, name: Red Hat OpenShift Service on AWS, aliases: []}]}
 - {id: suse_rancher, name: SUSE Rancher, class: kubernetes, aliases: [rancher, suse rancher, rke2, 
       rancher kubernetes engine], variants: [{id: rke2, name: Rancher Kubernetes Engine 2 (RKE2), 
         aliases: []}]}
@@ -3247,6 +3256,7 @@ targets:
 - {id: virtuozzo, name: Virtuozzo, class: virtualization.hypervisor, aliases: [virtuozzo, virtuozzo 
       infrastructure, virtuozzo server]}
 - {id: shopify, name: Shopify, class: saas.other, aliases: [shopify]}
+- {id: bigcommerce, name: BigCommerce, class: saas.other, aliases: [bigcommerce]}
 - {id: azure.elastic_san, name: Azure Elastic SAN, class: cloud.compute, aliases: [azure elastic san]}
 - {id: huawei_oceanstor, name: Huawei OceanStor, class: storage.target, aliases: [huawei storage 
       array]}
@@ -3429,6 +3439,7 @@ targets:
 - {id: looker, name: Looker, class: saas.other, aliases: [looker]}
 - {id: magento, name: Magento (Adobe Commerce), class: saas.other, aliases: [magento, adobe commerce]}
 - {id: mailchimp, name: Mailchimp, class: saas.crm, aliases: [mailchimp]}
+- {id: klaviyo, name: Klaviyo, class: saas.crm, aliases: [klaviyo]}
 - {id: mattermost, name: Mattermost, class: saas.productivity, aliases: [mattermost]}
 - {id: microsoft_365.defender, name: Microsoft 365 Defender, class: saas.productivity, aliases: [
       microsoft 365 defender]}
