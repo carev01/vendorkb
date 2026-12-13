@@ -2848,6 +2848,8 @@ targets:
       azure file share]}
 - {id: azure.netapp_files, name: Azure NetApp Files, class: cloud.file, aliases: [azure netapp files,
     anf]}
+- {id: gcp.netapp_volumes, name: Google Cloud NetApp Volumes, class: cloud.file, aliases: [google cloud 
+      netapp volumes, netapp volumes]}
 - {id: azure.vnet, name: Azure virtual network configuration, class: cloud.network_config, aliases: [
     azure vnet, virtual network, vnet configuration, azure virtual network]}
 - {id: azure.aks, name: Azure Kubernetes Service, class: kubernetes, aliases: [aks, azure kubernetes
@@ -2999,7 +3001,10 @@ targets:
       cluster-mode cifs, netapp fas, netapp metrocluster, netapp n-series, netapp nas, netapp nas 
       file servers, netapp ndmp servers, netapp nfs, netapp smb, netapp snapdiff, netapp snaplock, 
       netapp snapmirror to tape, netapp snapvault, netapp storage, netapp storage array, netapp 
-      storage systems, netapp vfiler, network appliance]}
+      storage systems, netapp vfiler, network appliance], lookup_aliases: [metrocluster], variants: [
+    {id: cloud_volumes_ontap, name: Cloud Volumes ONTAP, aliases: [cloud volumes ontap, cvo, netapp 
+          cloud volumes ontap, cloud volumes ontap in aws, cloud volumes ontap in azure, cloud volumes 
+          ontap in google cloud]}]}
 - {id: dell_powerscale, name: Dell PowerScale, class: file.nas, aliases: [powerscale, isilon, dell 
       emc isilon, isilon - nfs, isilon - smb]}
 - {id: windows_server, name: Microsoft Windows Server, class: endpoint.server, aliases: [windows 
@@ -3227,6 +3232,8 @@ targets:
 - {id: azure.app_service, name: Azure App Service, class: cloud.compute, aliases: [azure app service]}
 - {id: netapp_storagegrid, name: NetApp StorageGRID, class: cloud.object, aliases: [netapp 
       storagegrid]}
+- {id: netapp_ontap_s3, name: NetApp ONTAP S3, class: cloud.object, aliases: [ontap s3, netapp ontap 
+      s3]}
 - {id: gcp.firestore, name: Google Cloud Firestore, class: cloud.database, aliases: [google cloud 
       firestore]}
 - {id: hitachi_vsp, name: Hitachi Virtual Storage Platform (VSP), class: storage.target, aliases: [
@@ -3247,7 +3254,8 @@ targets:
 - {id: aws.glue, name: AWS Glue Data Catalog, class: cloud.database, aliases: [aws glue]}
 - {id: hitachi_nas, name: Hitachi NAS (HNAS / VSP One File), class: file.nas, aliases: [hitachi nas 
       (vsp one file), hitachi nas, bluearc, hnas]}
-- {id: adobe_marketo, name: Adobe Marketo Engage, class: saas.crm, aliases: [adobe marketo engage]}
+- {id: adobe_marketo, name: Adobe Marketo Engage, class: saas.crm, aliases: [adobe marketo engage], 
+    lookup_aliases: [marketo]}
 - {id: dell_celerra, name: Dell EMC Celerra / VNX File, class: file.nas, aliases: [dell emc vnx / 
       celerra, emc celerra, celerra, emc vnx (celerra), celerra file server]}
 - {id: sap_successfactors, name: SAP SuccessFactors, class: saas.other, aliases: [sap successfactors]}
@@ -3589,6 +3597,27 @@ targets:
 - {id: zadara, name: Zadara, class: cloud.object, aliases: [zadara]}
 - {id: zoho_crm, name: Zoho CRM, class: saas.crm, aliases: [zoho crm]}
 - {id: zoho_recruit, name: Zoho Recruit, class: saas.other, aliases: [zoho recruit]}
+- {id: cin7_core, name: Cin7 Core, class: saas.other, aliases: [cin7 core, cin7 core inventory, dear 
+      inventory]}
+- {id: emailoctopus, name: EmailOctopus, class: saas.crm, aliases: [emailoctopus]}
+- {id: freshbooks, name: FreshBooks, class: saas.other, aliases: [freshbooks]}
+- {id: freshdesk, name: Freshdesk, class: saas.work_management, aliases: [freshdesk]}
+- {id: freshsales, name: Freshsales, class: saas.crm, aliases: [freshsales, freshsales classic, 
+      freshsales suite, freshworks crm]}
+- {id: insightly, name: Insightly CRM, class: saas.crm, aliases: [insightly, insightly crm]}
+- {id: persistiq, name: PersistIQ, class: saas.crm, aliases: [persistiq]}
+- {id: pipedrive, name: Pipedrive, class: saas.crm, aliases: [pipedrive]}
+- {id: podio, name: Podio, class: saas.work_management, aliases: [podio]}
+- {id: sendpulse, name: SendPulse, class: saas.crm, aliases: [sendpulse]}
+- {id: shipstation, name: ShipStation, class: saas.other, aliases: [shipstation]}
+- {id: streak, name: Streak, class: saas.crm, aliases: [streak, streak crm]}
+- {id: sugarcrm, name: SugarCRM, class: saas.crm, aliases: [sugarcrm, sugarai, sugar crm]}
+- {id: surveymonkey, name: SurveyMonkey, class: saas.other, aliases: [surveymonkey]}
+- {id: wordpress, name: WordPress, class: saas.other, aliases: [wordpress]}
+- {id: zoho_books, name: Zoho Books, class: saas.other, aliases: [zoho books]}
+- {id: zoho_inventory, name: Zoho Inventory, class: saas.other, aliases: [zoho inventory]}
+- {id: zoho_invoice, name: Zoho Invoice, class: saas.other, aliases: [zoho invoice]}
+- {id: zoho_people, name: Zoho People, class: saas.other, aliases: [zoho people]}
 - {id: zoom, name: Zoom, class: saas.productivity, aliases: [zoom]}
 - {id: zuora, name: Zuora, class: saas.other, aliases: [zuora]}
 offerings:
