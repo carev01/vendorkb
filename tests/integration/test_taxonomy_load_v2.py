@@ -493,11 +493,11 @@ def test_the_shipped_taxonomy_keeps_the_production_version():
     cut = data[:data.index(b"\ntopics:") + 1]
     assert load.version_string(2, data) == f"2-{hashlib.sha256(cut).hexdigest()[:8]}"
     if load.parse_doc(data)["version"] == 2:
-        # production's version (2026-12-13: the SaaS apps Skyvia Backup supports, Cloud Volumes
-        # ONTAP, ONTAP S3, Google Cloud NetApp Volumes and Marketo).
+        # production's version (2026-12-21: VMware Cloud Foundation, IDrive e2, Wasabi S3 and
+        # SAP Adaptive Server Enterprise).
         # An edit of the taxonomy outside its topics changes it, and this test with it, on
         # purpose.
-        assert load.version_string(2, data) == "2-41d0a61f"
+        assert load.version_string(2, data) == "2-1e585e3a"
 
 
 async def test_a_load_records_the_version_without_the_topics(vkb_dsn, tmp_path):
