@@ -2883,7 +2883,8 @@ targets:
 - {id: s3_compatible_object_storage, name: S3-compatible object storage, class: cloud.object, 
     aliases: [s3-compatible storage, s3 compatible, s3-compatible object storage, on-premises object
       storage], variants: [{id: wasabi, name: Wasabi, aliases: [wasabi cloud object storage, wasabi 
-          cloud storage, wasabi hot cloud storage, wasabi, wasabi cloud]}, {id: scality_artesca, 
+          cloud storage, wasabi hot cloud storage, wasabi, wasabi cloud, wasabi s3]}, {id: idrive_e2, 
+        name: IDrive e2, aliases: [idrive e2, idrive e2 cloud storage, idrive e2 storage]}, {id: scality_artesca, 
         name: Scality ARTESCA, aliases: []}, {id: minio, name: MinIO, aliases: []}, {id: 
         quantum_activescale, name: Quantum ActiveScale, aliases: []}]}
 - {id: vmware_vsphere, name: VMware vSphere, class: virtualization.hypervisor, aliases: [vmware, 
@@ -2892,7 +2893,9 @@ targets:
       dell emc, vmware cloud sddc, vmware platform services controller, vmware vcenter server 
       appliance, vmware vsan, vmware vvol], variants: [{id: google_cloud_vmware_engine, name: Google
         Cloud VMware Engine, aliases: [google cloud vmware engine]}, {id: vmware_cloud_on_aws, name: 
-        VMware Cloud on AWS, aliases: [vmware cloud on aws, vmware cloud (vmc)]}]}
+        VMware Cloud on AWS, aliases: [vmware cloud on aws, vmware cloud (vmc)]}, {id: 
+        vmware_cloud_foundation, name: VMware Cloud Foundation, aliases: [vmware cloud foundation, 
+          vcf, vmware vcf]}]}
 - {id: vmware_cloud_director, name: VMware Cloud Director, class: virtualization.hypervisor, aliases: [
     vcloud director, cloud director]}
 - {id: microsoft_hyper_v, name: Microsoft Hyper-V, class: virtualization.hypervisor, aliases: [
@@ -2964,7 +2967,8 @@ targets:
 - {id: sap_hana, name: SAP HANA, class: app.database, aliases: [sap hana, hana, sap hana databases, 
       sap hana system replication]}
 - {id: sap_maxdb, name: SAP MaxDB, class: app.database, aliases: [maxdb, sap maxdb]}
-- {id: sap_ase, name: SAP ASE, class: app.database, aliases: [sap ase, sybase, sybase ase]}
+- {id: sap_ase, name: SAP ASE, class: app.database, aliases: [sap ase, sybase, sybase ase, sap 
+    adaptive server enterprise, adaptive server enterprise, sybase adaptive server enterprise]}
 - {id: informix, name: IBM Informix, class: app.database, aliases: [informix]}
 - {id: cassandra, name: Apache Cassandra, class: app.database, aliases: [cassandra], variants: [{id: 
         k8ssandra, name: K8ssandra, aliases: []}]}
