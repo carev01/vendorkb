@@ -198,9 +198,8 @@ results `docs/superpowers/taxonomy-v2-claims-v3-2026-11-06.md`):**
   next build; `is_current` is as built); the MCP fact text says "from an earlier version of the
   page", as does a `read_section` of a superseded chunk. Product-wide facts never appear as
   target facts.
-- **Not on production yet:** the branch's `init_schema` drops the v1
-  features/targets/aliases/capabilities tables, so never run it against production before
-  merge and deploy. Extraction scripts that write to production must skip `init_schema`.
+- **Production runs v2.** Most CLI commands call `init_schema` first; its drop of the v1
+  features/targets/aliases/capabilities tables only fires on v1-shaped tables.
 - **Evals:** `eval/findability.py coverage|claims|chunks-candidates|chunks-score`, run against a
   local, never-committed map of the internal comparison tables (418/423 rows findable on
   the reviewed taxonomy).
@@ -260,7 +259,97 @@ Dependencies are managed with `uv`:
   `VENDORKB_DB_PASSWORD`.
 - **CLI:** `uv run vendorkb search "question" [--vendor X] [--k 20]`. `--rerank` is a paid Voyage call.
 
-CI (`.github/workflows/ci.yml`) runs exactly: ruff, mypy, pytest.
+CI (`.github/workflows/ci.yml`) runs three jobs: `check` (ruff, mypy, pytest), `node-client`
+(`npm test`) and `helm` (lint and template, which need `--set image.tag=sha-0000000`). Run the full
+suite before pushing, not only the tests of the file you changed.
+
+## Operating production
+
+`docs/deploy/k3s.md` is the runbook; this is what the day-to-day work needs. Namespace `vendorkb`.
+
+**Access**
+- SQL: `kubectl -n vendorkb exec -i vendorkb-postgres-0 -c postgres -- psql -U vendorkb -d vendorkb -At -c "..."`.
+  Look columns up in `information_schema` first. The ones that get guessed wrong: claims are in
+  `raw_claims` (`target_raw`, `capability_raw`), `task_runs.state`, `extractions.cost_usd`,
+  `llm_batches.status` / `submitted_at` / `actual_cost_usd`. Vendor names are case-sensitive.
+- The CLI against production: `kubectl -n vendorkb port-forward svc/vendorkb-postgres 55499:5432`,
+  then this wrapper (keep it outside the repo; it reads the secrets into its own environment and
+  prints none):
+
+  ```bash
+  #!/usr/bin/env bash
+  set -euo pipefail
+  sec() { kubectl -n vendorkb get secret vendorkb-secret -o jsonpath="{.data.$1}" | base64 -d; }
+  cfg() { kubectl -n vendorkb get configmap vendorkb-config -o jsonpath="{.data.$1}"; }
+  export VENDORKB_DSN="postgresql://vendorkb:$(sec POSTGRES_PASSWORD)@127.0.0.1:55499/vendorkb"
+  export EMBED_API_KEY="$(sec EMBED_API_KEY)" ANTHROPIC_API_KEY="$(sec ANTHROPIC_API_KEY)"
+  export EMBED_BASE_URL="$(cfg EMBED_BASE_URL)" EMBED_MODEL="$(cfg EMBED_MODEL)" EMBED_DIM="$(cfg EMBED_DIM)"
+  export MAP_BACKEND=anthropic MAP_MODEL=claude-haiku-5-5
+  exec uv run vendorkb "$@"   # from the repo root
+  ```
+- Which key does what: `ANTHROPIC_API_KEY` is used only by the batch steps (fallback, map, support,
+  propose). The MCP's `answer_question` uses the `JUDGE_*` settings (gpt-6.2-sol on Azure OpenAI), so
+  an Anthropic key change needs no MCP restart. CronJobs read the secret at each job start.
+- The user sets a key without showing it:
+  `read -rs K && kubectl -n vendorkb patch secret vendorkb-secret --type merge -p "{\"stringData\":{\"ANTHROPIC_API_KEY\":\"$K\"}}" && unset K`.
+  The full-access MCP key is in `~/.config/vendorkb/mcp-full-access-token` and in the secret as
+  `MCP_FULL_ACCESS_TOKEN`; give the command that reads it, never the value.
+
+**Schedules:** sync every 30 min; collect hourly at :17; refresh Sunday 03:45 cluster time
+(06:45 UTC, the zone `task_runs` shows).
+
+**Checking a refresh** ("did the pipeline run?"): read `task_runs` since the run, the pending chunks
+(`chunks` with `superseded_at IS NULL` and no row in `extractions`), open `llm_batches`, the Vast
+credit and the job list. How to read it:
+- An `extract` row `failed` with a few `errored` chunks is by design: the fallback takes them.
+- Capabilities are rebuilt only once the support review is done. The review reserves about 20 times
+  its real cost, so $1 admits about 24 claims per collect, and a queue of 100 takes about five hourly
+  collects. To clear it at once: `vendorkb claims support --check-max-usd 1 --review-max-usd 7`.
+- A `refresh` that fails within seconds: read the job's log. The usual cause is Vast credit below $5
+  (2026-11-29, 2026-12-27): nothing is lost, the chunks wait, and it needs credit from the user and a
+  manual run. Auto top-up covers a run under way; it does not make a run start. Vast posts charges
+  about a day late, so read the balance (`console.vast.ai/api/v0/users/current/`) just before
+  stating it, and warn when it nears $5 before a Sunday.
+- A 401 at the fallback batch is a bad `ANTHROPIC_API_KEY`.
+- Large waves of chunks come from upstream DocExtractor runs: re-crawls, and image descriptions
+  (`> **Figure:**`) added to pages some hours after a crawl.
+- A normal week costs about $1 to $1.50 on Anthropic plus $1 to $3 on Vast.
+
+**Running it by hand** (after the user's go-ahead)
+- A refresh now, without the settle wait: `kubectl -n vendorkb create job
+  --from=cronjob/vendorkb-claims-refresh NAME --dry-run=client -o json`, set the argument after
+  `--settle-minutes` to `"0"`, then `kubectl apply -f -`. Check first that DocExtractor has finished and
+  the sync has brought its pages in, or the run misses them.
+- A collect now: `kubectl -n vendorkb create job --from=cronjob/vendorkb-claims-collect NAME`.
+- Do not lower the extraction concurrency to cure failing chunks: read the output first (the 504s were
+  the proxy's timeout, cured by streaming).
+
+**Deploying:** the image is `sha-<7-character commit>`, built on a push to main that changes `src/`,
+the dependencies or the Dockerfile (a docs or taxonomy commit has no image).
+`helm -n vendorkb upgrade vendorkb deploy/helm/vendorkb --reset-then-reuse-values --set image.tag=sha-<commit> --wait`,
+with `--dry-run=server` first when the chart changed. `--reuse-values` breaks when the chart gained
+keys. The MCP may be in use: ask before a deploy or restart. A 502 just after one is transient.
+A taxonomy change needs no deploy, only a load.
+
+**Taxonomy review after a run with new vendors**
+1. Per vendor, take the share of claims with no `target_id` / `dimension_id`, new against old, and the
+   most frequent unmapped `target_raw`.
+2. Propose only real workloads. Left unmapped on purpose: generic phrases ("virtual machines",
+   "physical servers", "cloud storage", "file shares", "unix"), the vendors' own products and storage,
+   and integrations (LDAP and identity providers, monitoring tools, secret managers, other backup
+   software). A high rate made of these is not a gap. Skyvia stays near 43%: each of its connector
+   pages has a line for every Skyvia product, and most connectors say Backup does not support them; the
+   user chose targets only for the 38 it does support.
+3. An offering is something sold separately, not a feature or a deployment detail. Trial editions are
+   left out. Product names follow the vendor's current branding.
+4. Give the user the list with claim counts and let them choose; they often drop items.
+5. Edit `taxonomy/taxonomy.yaml`, update the version pinned in
+   `test_the_shipped_taxonomy_keeps_the_production_version`
+   (`load.version_string(2, Path("taxonomy/taxonomy.yaml").read_bytes())`), PR, merge.
+6. On production: `taxonomy load taxonomy/taxonomy.yaml`; `taxonomy map --max-usd 0` twice (the first
+   restamps every claim, the second shows the real count of re-asks); `taxonomy map --mode batch
+   --max-usd 1`; `claims support --check-max-usd 1 --review-max-usd 1`; `capabilities build`. About
+   $0.02 to $0.10. Then count the claims on each new entry and close the port-forward.
 
 ## Invariants
 
@@ -283,7 +372,24 @@ CI (`.github/workflows/ci.yml`) runs exactly: ruff, mypy, pytest.
 ## Rules
 
 - **Secrets live only in the untracked `.env`.** Never print, copy or commit its contents. Run gitleaks
-  before every push.
+  before every push, as its own step, and push only after "no leaks found":
+  `gitleaks git --log-opts="main..HEAD" --no-banner`. It has no `-q` flag, and a pipe or `;` hides
+  its failure (both have let an unscanned push through).
 - **Prove the variable is engaged before any paid run.** Smoke-test on about 2 items, check that real
-  calls happened, and get the user's go-ahead for paid runs.
-- **Ask before pushing to a shared branch, merging, or changing production** (k3s).
+  calls happened, and get the user's go-ahead for paid runs. The scheduled pipeline is proven: a manual
+  run of it needs the go-ahead, not another smoke test.
+- **Ask before pushing to a shared branch, merging, or changing production** (k3s). A go-ahead covers
+  the steps that were laid out when it was given, and no later ones.
+- **The repository is public.** Never write in it (files, commits, PRs), or in anything else published,
+  which vendors `MCP_HIDDEN_VENDORS` hides, nor customer or account details.
+- **Check before stating.** Give numbers, balances and causes from a query made now, not from memory or a
+  loose text filter; say what was not checked, and correct a wrong statement plainly. Read the code
+  before saying which component uses a key or needs a restart.
+- **Say what a paid step will cost before it, and what it did cost after.** Prefer the Batches API.
+- **Parked by the user (2026-11-18), not to be started unasked:** the un-15 decline rule, the retrieval
+  re-rank for the agent eval (at most about 1.5 points of recall), and the 131-question full-text regrade.
+- **Evals use the full-access key.** Grade with the full source text: cutting it makes supported claims
+  look unsupported.
+- **Shell:** `pkill -f` matches its own shell (exit 144), so kill by PID. System `python3` has no PyYAML:
+  use `uv run python`. Provider keys for local paid work are in the `.env` of the sibling `graph-rag`
+  repo; this repo has none locally.
