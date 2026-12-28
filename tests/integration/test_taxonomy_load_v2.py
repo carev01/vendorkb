@@ -497,7 +497,7 @@ def test_the_shipped_taxonomy_keeps_the_production_version():
         # tagged recovery points and support logs; container registries; Zerto In-Cloud).
         # An edit of the taxonomy outside its topics changes it, and this test with it, on
         # purpose.
-        assert load.version_string(2, data) == "2-f6035bd2"
+        assert load.version_string(2, data) == "2-62c97512"
 
 
 async def test_a_load_records_the_version_without_the_topics(vkb_dsn, tmp_path):
@@ -564,3 +564,19 @@ def test_the_shipped_taxonomy_defines_the_ransomware_topic():
     topics = load.validate(load.read_doc(shipped)).topics  # every aspect dimension exists
     ransomware = next(t for t in topics if t.id == "ransomware_protection")
     assert "ransomware" in ransomware.triggers and len(ransomware.aspects) == 8
+
+
+def test_filing_rules_are_checked():
+    doc = load.read_doc(FIXTURE)
+    doc["filing"] = [{"phrases": ["A  phrase"], "dimension": None, "vendor": "Acme"},
+                     {"phrases": ["a phrase"], "dimension": "coverage.backup"}]
+    rules = load.validate(doc).filing
+    assert [(r.phrase, r.vendor, r.dimension) for r in rules] == [
+        ("a phrase", "Acme", None), ("a phrase", "", "coverage.backup")]
+    doc["filing"] += [{"phrases": ["a phrase"], "dimension": None},
+                      {"phrases": ["other"], "dimension": "no.such"}, {"phrases": ["x"]}]
+    with pytest.raises(load.TaxonomyError) as e:
+        load.validate(doc)
+    text = str(e.value)
+    assert "already has a rule for every vendor" in text and "'no.such'" in text
+    assert "dimension is required" in text

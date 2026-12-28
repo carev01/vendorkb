@@ -437,6 +437,16 @@ CREATE TABLE IF NOT EXISTS topic_aspects (
     PRIMARY KEY (topic_id, aspect_id)
 );
 
+-- Reviewed filing decisions (the taxonomy's ``filing`` section): the dimension of a capability
+-- phrase, normalized, for every vendor ('') or one; NULL files it nowhere. They beat the aliases and
+-- the mapper's model.
+CREATE TABLE IF NOT EXISTS filing_rules (
+    phrase text NOT NULL,
+    vendor text NOT NULL DEFAULT '',
+    dimension_id text REFERENCES dimensions ON DELETE CASCADE,
+    PRIMARY KEY (phrase, vendor)
+);
+
 -- M4 mapping (taxonomy map, v1): each raw claim's feature and target under the taxonomy
 -- version it was mapped with. ``*_method`` is 'alias' (exact normalized alias or name),
 -- 'nn' (embedding nearest neighbour at or above the threshold) or 'unmapped'; a claim with

@@ -4992,6 +4992,262 @@ offerings:
   name: Zerto In-Cloud for AWS
   aliases: [zerto in-cloud, zerto in-cloud for aws, zic]
   editions: []
+filing:
+- dimension: null
+  phrases: [
+      antivirus and antimalware protection, archive findings, connection test, default performance
+      data retention, device control, dml operations, download malicious findings list, end of life,
+      event archiving, 'insert, update and delete operations', maximum storage rule name length, org
+      limit monitoring, saved filter views, subscription management, thin-provisioned journal,
+      vulnerability assessment]
+- dimension: coverage.attribute_depth
+  phrases: [
+      anti-phishing policy attribute export and restore, configuration profile export and restore,
+      policy property backup]
+- dimension: coverage.backup
+  phrases: [
+      namespace protection]
+- dimension: coverage.clustered_configurations
+  phrases: [
+      availability database backup, multi-node backup]
+- dimension: coverage.configurable_exclusions
+  phrases: [
+      selective disk backup]
+- dimension: coverage.encrypted_source_data
+  phrases: [
+      full restore of encrypted vms]
+- dimension: coverage.exclusions
+  phrases: [
+      backup exclusion of system files]
+- dimension: coverage.restore
+  phrases: [
+      chat recovery, onedrive restore, user data restore]
+- dimension: coverage.workload_variants
+  phrases: [
+      hadoop backup]
+- dimension: cyber.recoverability_testing
+  phrases: [
+      scheduled recovery testing]
+- dimension: data_use.migration
+  phrases: [
+      channel member migration, column metadata migration, synchronize deletion in incremental
+      migrations, tab content migration]
+- dimension: data_use.sandbox_seeding
+  phrases: [
+      seeding application table support]
+- dimension: governance.access_governance
+  phrases: [
+      access entitlements scan, privilege analysis]
+- dimension: operations.reports
+  phrases: [
+      array capacity and utilization reporting, chargeback report media size, chargeback report
+      primary app size, chargeback report total media size, chargeback report total protected app
+      size, report csv export, report download in pdf or csv, report export to csv]
+- dimension: protection.application_consistent
+  phrases: [
+      quiesced snapshots]
+- dimension: protection.changed_block_tracking
+  phrases: [
+      full backup with cbt, incremental backup with cbt]
+- dimension: protection.log_backup
+  phrases: [
+      automatic log backup scheduling, default transaction log backup interval]
+- dimension: protection.ndmp_backup
+  phrases: [
+      direct access restore, ndmp save set recovery]
+- dimension: protection.open_file
+  phrases: [
+      backup of files with advisory locks, backup of files with mandatory locks]
+- dimension: protection.pre_post_scripts
+  phrases: [
+      automatic os detection for script selection]
+- dimension: protection.snapshot
+  phrases: [
+      aws snapshot backup, persistent disk snapshot backup, snapshot-only backup and recovery]
+- dimension: protection.storage_array_integration
+  phrases: [
+      flashcopy backup, remote mirroring snapshots, snapshot backup with static target allocation,
+      snapshot revert from primary snapshot, storage array integration, storage array snapshot
+      configuration editing, storage snapshot integration, universal storage api storage integration]
+- dimension: recovery.alternate_location
+  phrases: [
+      restore to custom list]
+- dimension: recovery.archive_restore
+  phrases: [
+      download archived snapshots]
+- dimension: recovery.changes_only
+  phrases: [
+      restore missing items]
+- dimension: recovery.cross_account_region
+  phrases: [
+      cross region restore, cross subscription restore]
+- dimension: recovery.cross_platform
+  phrases: [
+      cross-cloud restore, cross-hypervisor restore, restore to public cloud, restore to sangfor asv]
+- dimension: recovery.failover
+  phrases: [
+      failover test]
+- dimension: recovery.in_place
+  phrases: [
+      in-place database restore, in-place recovery of conversations with attached files, restore to
+      original database]
+- dimension: recovery.instant
+  phrases: [
+      instant recovery to vmware vsphere]
+- dimension: recovery.permissions
+  phrases: [
+      acl backup and restore]
+- dimension: storage.deployment_model
+  phrases: [
+      backup as a service]
+- dimension: storage.tape
+  phrases: [
+      dynamic drive sharing]
+- dimension: vendor.edition_inclusion
+  phrases: [
+      not supported in essentials edition]
+- dimension: vendor.license_metric
+  phrases: [
+      file system archiving license consumption, mailbox archiving license consumption]
+- dimension: vendor.operating_system_support
+  phrases: [
+      backup client support, client support, postgresql agent support, supported operating system
+      for plug-in]
+- dimension: coverage.file_systems
+  vendor: Acronis
+  phrases: [
+      file system backup and recovery]
+- dimension: null
+  vendor: AvePoint
+  phrases: [
+      activity collection, export mappings to excel, manual approval before destruction, manually
+      triggered workflow action, object import, project export to excel, project filtering]
+- dimension: coverage.workload_variants
+  vendor: Cohesity
+  phrases: [
+      virtual server protection, virtualization protection]
+- dimension: operations.multi_vendor_reporting
+  vendor: Cohesity
+  phrases: [
+      historic data collection]
+- dimension: protection.storage_array_integration
+  vendor: Cohesity
+  phrases: [
+      snapshot manager for data center]
+- dimension: recovery.archive_restore
+  vendor: Cohesity
+  phrases: [
+      download files from archive, recover single object from archive]
+- dimension: coverage.file_systems
+  vendor: Commvault
+  phrases: [
+      live browse and file recovery]
+- dimension: cyber.integrity_verification
+  vendor: Commvault
+  phrases: [
+      snap integrity check]
+- dimension: governance.access_governance
+  vendor: Commvault
+  phrases: [
+      data access control policies]
+- dimension: protection.online_database_backup
+  vendor: Commvault
+  phrases: [
+      selective online full backup]
+- dimension: protection.storage_array_integration
+  vendor: Commvault
+  phrases: [
+      editable snapshot configuration properties, snapshot engine]
+- dimension: recovery.alternate_location
+  vendor: Commvault
+  phrases: [
+      map file restore]
+- dimension: vendor.license_metric
+  vendor: Commvault
+  phrases: [
+      capacity calculation based on data file size]
+- dimension: vendor.license_usage_reporting
+  vendor: Commvault
+  phrases: [
+      application class virtual license]
+- dimension: operations.api_automation
+  vendor: Dell
+  phrases: [
+      rest api configuration of protection rule behavior]
+- dimension: security.soft_delete_of_backups
+  vendor: Druva
+  phrases: [
+      rollback of deleted entities]
+- dimension: null
+  vendor: Gearset
+  phrases: [
+      error monitoring]
+- dimension: data_use.devops_deployment
+  vendor: Gearset
+  phrases: [
+      missing dependency detection]
+- dimension: recovery.instant_database
+  vendor: Google
+  phrases: [
+      mount and migrate]
+- dimension: protection.backup_copy
+  vendor: IBM
+  phrases: [
+      node replication]
+- dimension: recovery.instant_database
+  vendor: IBM
+  phrases: [
+      instant recovery to original location]
+- dimension: vendor.license_usage_reporting
+  vendor: IBM
+  phrases: [
+      managed capacity reporting]
+- dimension: vendor.operating_system_support
+  vendor: IBM
+  phrases: [
+      backup-archive client]
+- dimension: recovery.file_indexing
+  vendor: Nakivo
+  phrases: [
+      file system structure capture]
+- dimension: recovery.cross_tenant
+  vendor: Rubrik
+  phrases: [
+      recovery to another subscription]
+- dimension: null
+  vendor: Skyvia
+  phrases: [
+      api connector support, api v3 objects, automatic extended api requests for missing fields,
+      connector, crm connector, custom field mapping, custom fields, custom fields support, data
+      export to csv, data import, dynamic field mapping, filtering on backup, filtering on connector
+      objects, import operations, incremental replication, incremental updates, native filters,
+      nested objects mapping, new objects support, object import, object support, report support,
+      update operation]
+- dimension: null
+  vendor: Veeam
+  phrases: [
+      compliance framework support, connector, connector data migration between pcs, location
+      removal, scan exclusion pause interval]
+- dimension: data_use.migration
+  vendor: Veeam
+  phrases: [
+      quick migration]
+- dimension: governance.access_governance
+  vendor: Veeam
+  phrases: [
+      access intelligence, data access control policies]
+- dimension: governance.classification
+  vendor: Veeam
+  phrases: [
+      discovery scan, scheduled discovery scans]
+- dimension: recovery.instant_database
+  vendor: Veeam
+  phrases: [
+      instant recovery to original location, scheduled switchover]
+- dimension: null
+  vendor: Zerto
+  phrases: [
+      changing volume sync type to no sync for existing vpgs, ip binding configuration]
 topics:
 - id: ransomware_protection
   name: Ransomware protection

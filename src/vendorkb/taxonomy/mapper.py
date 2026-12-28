@@ -19,7 +19,8 @@ Strings are compared normalized (``cluster.normalize``), each distinct one resol
    lineage, most specific first. A claim with no target text tries its scope as a target
    alias; one whose target text did not map leaves the scope unresolved (an unrelated target
    named in a scope is never taken as a child of T). ``class_id`` is the final target's class.
-3. **Dimension** (``capability_raw``): an exact dimension alias is ``alias``. Otherwise the
+3. **Dimension** (``capability_raw``): a filing rule of the taxonomy (``_Tax.rule``) decides
+   first, and may say "nowhere". An exact dimension alias is ``alias``. Otherwise the
    candidates are the nearest dimensions among those that apply to the final target's class
    (``aspects.dimension_applies``; every dimension when there is no target), adjudicated the
    same way. A ``coverage.*`` dimension with no object type is kept (object type NULL) and
@@ -210,6 +211,8 @@ class _Tax:
     class_parent: dict[str, str | None]
     dimensions: dict[str, tuple[str, str, list[str] | None]]  # id -> name, definition, applies
     vendor_offerings: dict[str, list[str]]
+    # (phrase, vendor or "") -> dimension, None for "nowhere" (the taxonomy's ``filing`` section)
+    rules: dict[tuple[str, str], str | None] = field(default_factory=dict)
     _folded: dict[tuple[str, str], dict[str, str]] = field(default_factory=dict)
     _variants: dict[str, tuple[str, str]] | None = None
 
@@ -226,6 +229,13 @@ class _Tax:
         if key not in self._folded:
             self._folded[key] = _unique_index([(fold_inflections(a), e) for a, e in table.items()])
         return self._folded[key].get(fold_inflections(text))
+
+    def rule(self, phrase: str | None, vendor: str) -> tuple[bool, str | None]:
+        """(is there a filing rule, its dimension): the vendor's own rule, else the general one."""
+        for scope in (vendor, ""):
+            if phrase is not None and (phrase, scope) in self.rules:
+                return True, self.rules[phrase, scope]
+        return False, None
 
     def variant_target(self, text: str | None) -> tuple[str, str] | None:
         """(target, variant) when ``text`` is the alias of exactly one variant of any target:
@@ -293,6 +303,8 @@ async def _snapshot(conn: psycopg.AsyncConnection) -> _Tax:
         dimensions={r[0]: (r[1], r[2], r[3]) for r in await _rows(
             conn, "SELECT dimension_id, name, definition, applies_to FROM dimensions")},
         vendor_offerings=vendor_offerings,
+        rules={(p, v): d for p, v, d in await _rows(
+            conn, "SELECT phrase, vendor, dimension_id FROM filing_rules")},
     )
 
 
@@ -1088,6 +1100,7 @@ async def _map_once(conn: psycopg.AsyncConnection, *, embedder: _Embedder, clien
                              and tax.variant_target(c.target) is None
                              and tax.lookup("target", "", c.target) is None})
     dimension_queries = sorted({c.capability for c in claims if c.capability is not None
+                                and not tax.rule(c.capability, c.vendor)[0]
                                 and tax.lookup("dimension", "", c.capability) is None})
     query_rows: dict[str, int] = {}
     query_vectors = np.zeros((0, 0), dtype=np.float32)
@@ -1166,7 +1179,7 @@ async def _map_once(conn: psycopg.AsyncConnection, *, embedder: _Embedder, clien
     # target lands, never against the wrong class.
     classes_of: dict[str, list[str | None]] = {}
     for c in claims:
-        if mapped[c.claim_id].pending:
+        if mapped[c.claim_id].pending or tax.rule(c.capability, c.vendor)[0]:
             continue
         if c.capability is not None and tax.lookup("dimension", "", c.capability) is None:
             seen = classes_of.setdefault(c.capability, [])
@@ -1200,7 +1213,8 @@ async def _map_once(conn: psycopg.AsyncConnection, *, embedder: _Embedder, clien
             adj_of[(text, cid)] = a
     for c in claims:
         a = (adj_of.get((c.capability, mapped[c.claim_id].class_id))
-             if c.capability is not None and not mapped[c.claim_id].pending else None)
+             if c.capability is not None and not mapped[c.claim_id].pending
+             and not tax.rule(c.capability, c.vendor)[0] else None)
         if a is not None:
             a.add_context(c)
     if seed:  # decisions recorded; the claims themselves are left as they are
@@ -1214,10 +1228,12 @@ async def _map_once(conn: psycopg.AsyncConnection, *, embedder: _Embedder, clien
     rows = []
     for c in claims:
         m = mapped[c.claim_id]
-        hit = tax.lookup("dimension", "", c.capability)
+        ruled, hit = tax.rule(c.capability, c.vendor)
+        if not ruled:
+            hit = tax.lookup("dimension", "", c.capability)
         if hit is not None:
             m.dimension_id, m.dimension_method = hit, "alias"
-        elif not m.pending:
+        elif not ruled and not m.pending:
             a = adj_of.get((c.capability, m.class_id)) if c.capability is not None else None
             if a is not None and a.choice is not None:
                 m.dimension_id, m.dimension_method = a.choice, "llm"
