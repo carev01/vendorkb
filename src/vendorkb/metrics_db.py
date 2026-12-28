@@ -43,6 +43,10 @@ class Snapshot:
     spend: dict[tuple[str, str], float] = field(default_factory=dict)  # (kind, window)
     table_sizes: dict[str, int] = field(default_factory=dict)
     sync_cursor_ts: float | None = None
+    # the last finished quality check: its rates and gauges by name, its alarms, when it ran
+    quality: dict[str, float] = field(default_factory=dict)
+    quality_alarms: int = 0
+    quality_ts: float | None = None
 
 
 async def _rows(conn: psycopg.AsyncConnection, query: str, params=None) -> list[tuple]:
@@ -135,6 +139,13 @@ async def snapshot(conn: psycopg.AsyncConnection) -> Snapshot:
     rows = await _rows(
         conn, "SELECT extract(epoch FROM updated_at)::float8 FROM sync_state WHERE key = 'cursor'")
     s.sync_cursor_ts = rows[0][0] if rows else None
+    rows = await _rows(
+        conn, "SELECT gauges, rates, cardinality(alarms), extract(epoch FROM ended_at)::float8"
+        " FROM quality_runs WHERE ended_at IS NOT NULL ORDER BY started_at DESC LIMIT 1")
+    if rows:
+        measured, rates, s.quality_alarms, s.quality_ts = rows[0]
+        s.quality = {**{f"new_{k}": float(v) for k, v in measured.items()},
+                     **{f"graded_{k}": float(v) for k, v in rates.items()}}
     return s
 
 
@@ -211,6 +222,13 @@ class PipelineCollector(Collector):
                      [([k], v) for k, v in s.table_sizes.items()])
         yield _gauge("sync_cursor_timestamp_seconds", "Last update of the sync cursor", [],
                      [([], s.sync_cursor_ts)] if s.sync_cursor_ts is not None else [])
+        yield _gauge("quality", "The last quality check: shares of the new claims (new_*) and of"
+                     " the graded facts (graded_*)", ["what"],
+                     [([k], v) for k, v in s.quality.items()])
+        yield _gauge("quality_alarms", "Alarms of the last quality check", [],
+                     [([], s.quality_alarms)] if s.quality_ts is not None else [])
+        yield _gauge("quality_timestamp_seconds", "End of the last quality check", [],
+                     [([], s.quality_ts)] if s.quality_ts is not None else [])
 
 
 async def refresh_loop(dsn: str, collector: PipelineCollector, interval_s: float,

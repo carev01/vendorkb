@@ -474,6 +474,27 @@ async def _taxonomy(settings: VendorkbSettings, args: argparse.Namespace) -> int
     return code
 
 
+async def _quality(settings: VendorkbSettings, args: argparse.Namespace) -> int:
+    from vendorkb import quality
+
+    conn = await connect(settings.vendorkb_dsn)
+    client = _extract_client(settings.model_copy(update={"extract_backend": "anthropic"}))
+    try:
+        await init_schema(conn, embed_dim=settings.embed_dim)
+        async with track(settings.vendorkb_dsn, "quality") as run:
+            report = await quality.run(conn, client=client, settings=settings, new=args.new,
+                                       old=args.old, max_usd=args.max_usd,
+                                       poll_seconds=args.poll_seconds)
+            await run.finish("failed" if report.alarms else "succeeded", _details(report))
+    finally:
+        await client.close()
+        await conn.close()
+    print(json.dumps(dataclasses.asdict(report)))
+    for alarm in report.alarms:
+        print(f"ALARM: {alarm}", file=sys.stderr)
+    return 1 if report.alarms else 0
+
+
 async def _capabilities(settings: VendorkbSettings, args: argparse.Namespace) -> int:
     from vendorkb.taxonomy import capabilities, load
 
@@ -569,6 +590,14 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--no-extract", dest="extract_new", action="store_false",
                    help="never extract or wake the endpoint (the frequent collect run of the"
                         " batch pipeline; extraction is left to the weekly run)")
+    s = sub.add_parser("quality", help="measure the new claims and have a sample of published facts"
+                                       " judged; exits 1 when an alarm trips (quality.py)")
+    s.add_argument("--new", type=int, default=60, help="facts to judge from claims new since the"
+                                                       " last run (default 60)")
+    s.add_argument("--old", type=int, default=40, help="facts to judge from older claims (40)")
+    s.add_argument("--max-usd", type=float, default=3.0,
+                   help="reservation cap of the grading batch (default 3.0; about 5x its cost)")
+    s.add_argument("--poll-seconds", type=float, default=30.0)
     s = sub.add_parser("mcp", help="serve the MCP tools over streamable HTTP at /mcp"
                                    " (MCP_BEARER_TOKEN required)")
     s.add_argument("--host", default="127.0.0.1")
@@ -693,7 +722,7 @@ def _parser() -> argparse.ArgumentParser:
 _COMMANDS = {"search": _search, "answer": _answer, "stats": _stats, "sync": _sync,
              "reembed": _reembed, "promote-embedding": _promote, "extract": _extract,
              "refresh": _refresh, "claims": _claims, "taxonomy": _taxonomy,
-             "capabilities": _capabilities, "mcp": _mcp, "access": _access}
+             "capabilities": _capabilities, "quality": _quality, "mcp": _mcp, "access": _access}
 
 
 SIGTERM_EXIT = 143  # 128 + SIGTERM, what a shell reports for a process the signal killed

@@ -1993,13 +1993,306 @@
       ]
     },
     {
+      "id": 36,
+      "type": "row",
+      "title": "Quality",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 50,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 37,
+      "type": "stat",
+      "title": "Quality alarms",
+      "gridPos": {
+        "x": 0,
+        "y": 51,
+        "w": 4,
+        "h": 8
+      },
+      "targets": [
+        {
+          "expr": "vendorkb_quality_alarms",
+          "legendFormat": "",
+          "refId": "A",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "value_and_name",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "showPercentChange": false
+      },
+      "description": "Alarms of the last weekly check (`vendorkb quality`). Which ones: the log of the failed vendorkb-quality Job, or quality_runs.alarms."
+    },
+    {
+      "id": 38,
+      "type": "stat",
+      "title": "Last quality check",
+      "gridPos": {
+        "x": 4,
+        "y": 51,
+        "w": 4,
+        "h": 8
+      },
+      "targets": [
+        {
+          "expr": "time() - vendorkb_quality_timestamp_seconds",
+          "legendFormat": "",
+          "refId": "A",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 777600
+              },
+              {
+                "color": "red",
+                "value": 1296000
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "value_and_name",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "showPercentChange": false
+      },
+      "description": "Age of the last finished check: it runs weekly."
+    },
+    {
+      "id": 39,
+      "type": "timeseries",
+      "title": "Facts judged: share with a problem",
+      "gridPos": {
+        "x": 8,
+        "y": 51,
+        "w": 16,
+        "h": 8
+      },
+      "targets": [
+        {
+          "expr": "vendorkb_quality{what=\"graded_serious\"}",
+          "legendFormat": "any serious problem",
+          "refId": "A"
+        },
+        {
+          "expr": "vendorkb_quality{what=\"graded_misleading\"}",
+          "legendFormat": "misleading as shown",
+          "refId": "B"
+        },
+        {
+          "expr": "vendorkb_quality{what=\"graded_filed_wrong\"}",
+          "legendFormat": "wrong dimension",
+          "refId": "C"
+        },
+        {
+          "expr": "vendorkb_quality{what=\"graded_read_wrong\"}",
+          "legendFormat": "read wrongly",
+          "refId": "D"
+        },
+        {
+          "expr": "vendorkb_quality{what=\"graded_serious_new\"}",
+          "legendFormat": "serious, new facts",
+          "refId": "E"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "lineInterpolation": "stepAfter"
+          },
+          "unit": "percentunit",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "description": "A random sample of published facts judged against their page. About 100 a week: read the trend, not one point.",
+      "timeFrom": "90d"
+    },
+    {
+      "id": 40,
+      "type": "timeseries",
+      "title": "New claims: shares",
+      "gridPos": {
+        "x": 0,
+        "y": 59,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "expr": "vendorkb_quality{what=\"new_not_supported\"}",
+          "legendFormat": "not supported",
+          "refId": "A"
+        },
+        {
+          "expr": "vendorkb_quality{what=\"new_unfiled\"}",
+          "legendFormat": "no dimension",
+          "refId": "B"
+        },
+        {
+          "expr": "vendorkb_quality{what=\"new_target_unknown\"}",
+          "legendFormat": "target not in the taxonomy",
+          "refId": "C"
+        },
+        {
+          "expr": "vendorkb_quality{what=\"new_value_not_in_quote\"}",
+          "legendFormat": "number not in its quote",
+          "refId": "D"
+        },
+        {
+          "expr": "vendorkb_quality{what=\"new_rejected_by_gate\"}",
+          "legendFormat": "rejected by the quote gate",
+          "refId": "E"
+        },
+        {
+          "expr": "vendorkb_quality{what=\"new_empty_chunks\"}",
+          "legendFormat": "chunks without a claim",
+          "refId": "F"
+        },
+        {
+          "expr": "vendorkb_quality{what=\"new_largest_phrase\"}",
+          "legendFormat": "largest single phrase",
+          "refId": "G"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "lineInterpolation": "stepAfter"
+          },
+          "unit": "percentunit",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "description": "Free measures over the claims written since the check before. A jump means a prompt, a model or a feed changed.",
+      "timeFrom": "90d"
+    },
+    {
       "id": 27,
       "type": "row",
       "title": "Database",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 50,
+        "y": 66,
         "w": 24,
         "h": 1
       },
@@ -2011,7 +2304,7 @@
       "title": "Database size",
       "gridPos": {
         "x": 0,
-        "y": 51,
+        "y": 67,
         "w": 8,
         "h": 7
       },
@@ -2063,7 +2356,7 @@
       "title": "Growth",
       "gridPos": {
         "x": 8,
-        "y": 51,
+        "y": 67,
         "w": 4,
         "h": 7
       },
@@ -2123,7 +2416,7 @@
       "title": "Largest tables",
       "gridPos": {
         "x": 12,
-        "y": 51,
+        "y": 67,
         "w": 6,
         "h": 7
       },
@@ -2173,7 +2466,7 @@
       "title": "Data volume free",
       "gridPos": {
         "x": 18,
-        "y": 51,
+        "y": 67,
         "w": 6,
         "h": 7
       },
@@ -2234,7 +2527,7 @@
       "title": "Connections and locks",
       "gridPos": {
         "x": 0,
-        "y": 58,
+        "y": 74,
         "w": 8,
         "h": 7
       },
@@ -2291,7 +2584,7 @@
       "title": "Cache hit rate",
       "gridPos": {
         "x": 8,
-        "y": 58,
+        "y": 74,
         "w": 4,
         "h": 7
       },
@@ -2344,7 +2637,7 @@
       "title": "Transactions and tuples per second",
       "gridPos": {
         "x": 12,
-        "y": 58,
+        "y": 74,
         "w": 12,
         "h": 7
       },
@@ -2425,7 +2718,7 @@
       "title": "Top 10 queries by mean time",
       "gridPos": {
         "x": 0,
-        "y": 65,
+        "y": 81,
         "w": 24,
         "h": 8
       },

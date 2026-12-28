@@ -365,6 +365,28 @@ nothing else, and replaces the vendors it hides; with `MCP_RESTRICTED_DSN` set i
 start-up check. Rerun it with other `--hide` values to change the list (the server re-checks
 on its next start). To show everything again, unset `mcp.hiddenVendors`.
 
+## Weekly quality check
+
+The CronJob `vendorkb-quality` (Monday 06:45, Helm `quality.*`) runs `vendorkb quality`
+(`src/vendorkb/quality.py`). It measures the claims new since the last check (shares without a
+dimension, not supported, with a number missing from the quote, and so on) and has 100 random
+published facts judged by Opus, each printed as an agent sees it, against its page section. About
+$0.50 a run.
+
+**A failed Job is an alarm**: too many serious facts for a sample of that size (over one run, or the
+last four together), or a share that left its history. The Job's log names it, and so does the table:
+
+```sql
+SELECT started_at, graded, serious, rates, alarms FROM quality_runs ORDER BY started_at DESC LIMIT 8;
+SELECT split_part(shown, chr(10), 1), verdict FROM quality_facts WHERE serious AND run_id = '...';
+```
+
+Read the serious facts before acting: the judge is a model. On 200 facts a careful reviewer had
+judged by hand (2026-12-28) it agreed on 93% about "serious" (kappa 0.68), found 23 where the
+reviewer found 27, and mostly differs over "wrong" against "loose" filing. About 12% serious was
+the level that day; `BASELINE` holds it until 100 facts have been graded. The dashboard's "Quality" row
+shows the trend (`deploy/monitoring/apply.py` after a dashboard change).
+
 ## 7d. Observability
 
 Spec: `docs/superpowers/specs/2026-11-18-observability-dashboard-design.md`.

@@ -254,6 +254,10 @@ results `docs/superpowers/taxonomy-v2-claims-v3-2026-11-06.md`):**
 - Helm `metrics.*`: a postgres_exporter sidecar over the Unix socket as role `vendorkb_monitor`;
   `pg_stat_statements` and `track_io_timing` (a Postgres restart; `init_schema` creates the role
   and extension, so run one vendorkb command such as `vendorkb stats` after the rollout).
+- `vendorkb quality` (`quality.py`, weekly CronJob `vendorkb-quality`, Monday): free shares over the
+  claims new since the last check, and 100 random published facts judged as an agent sees them
+  (`QUALITY_MODEL`, Opus 5.6). Tables `quality_runs`, `quality_facts` (with each printed fact and
+  verdict). An alarm makes the Job fail on purpose; the dashboard row "Quality" shows the trend.
 - `deploy/monitoring/` (README there): kube-state-metrics, Prometheus RBAC, the scrape fragment,
   the dashboard JSON and `apply.py` (`uv run python deploy/monitoring/apply.py [--dry-run]`;
   merges by name, switches Prometheus and Grafana to Recreate). k3s.md "Observability".
@@ -311,7 +315,7 @@ suite before pushing, not only the tests of the file you changed.
   The full-access MCP key is in `~/.config/vendorkb/mcp-full-access-token` and in the secret as
   `MCP_FULL_ACCESS_TOKEN`; give the command that reads it, never the value.
 
-**Schedules:** sync every 30 min; collect hourly at :17; refresh Sunday 03:45 cluster time
+**Schedules:** sync every 30 min; collect hourly at :17; quality check Monday 06:45; refresh Sunday 03:45 cluster time
 (06:45 UTC, the zone `task_runs` shows).
 
 **Checking a refresh** ("did the pipeline run?"): read `task_runs` since the run, the pending chunks
@@ -328,6 +332,8 @@ credit and the job list. How to read it:
   manual run. Auto top-up covers a run under way; it does not make a run start. Vast posts charges
   about a day late, so read the balance (`console.vast.ai/api/v0/users/current/`) just before
   stating it, and warn when it nears $5 before a Sunday.
+- A failed `vendorkb-quality` Job is an alarm, not a crash: its log and `quality_runs.alarms` say which;
+  read the `serious` rows of `quality_facts` before believing the judge.
 - A 401 at the fallback batch is a bad `ANTHROPIC_API_KEY`.
 - Large waves of chunks come from upstream DocExtractor runs: re-crawls, and image descriptions
   (`> **Figure:**`) added to pages some hours after a crawl.
