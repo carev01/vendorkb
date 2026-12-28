@@ -22,6 +22,7 @@ start per sync), unless the backlog already fills a run (``extract_limit``). A d
    checker, then the reviewer for every flagged claim; ``support_max_usd`` and
    ``support_review_max_usd``; claims left over wait for the next due run; a failure is
    reported in ``support.error`` and does not stop the rebuild);
+   in batch mode, the negative check follows (``negatives.run``) under the same two budgets;
 5. rebuilds the capabilities table when anything was extracted, mapped or support-checked.
 
 Batch mode (``batch``; BACKLOG 37): map and support run on the Message Batches API at half
@@ -48,7 +49,7 @@ import httpx
 import psycopg
 
 from vendorkb import llm_batch
-from vendorkb.claims import extract, support
+from vendorkb.claims import extract, negatives, support
 from vendorkb.config import VendorkbSettings
 from vendorkb.task_runs import track
 from vendorkb.taxonomy import capabilities, mapper
@@ -73,6 +74,7 @@ class RefreshReport:
     unresolved: int | None = None
     map: dict[str, Any] | None = None  # mapper.MapReport of a due run
     support: dict[str, Any] | None = None  # support.SupportReport of a due run
+    negatives: dict[str, Any] | None = None  # negatives.NegativeReport of a due batch run
     capabilities_rows: int | None = None  # set when the table was rebuilt
     mode: str = "sync"
     open_batches: int = 0  # batch mode: map and support batches open when the run started
@@ -129,7 +131,8 @@ def failed(report: RefreshReport) -> bool:
                       else (report.extract or {}).get("errored", 0))
     return bool(extract_failed or (report.map or {}).get("llm_invalid", 0)
                 or support.get("check", {}).get("invalid", 0)
-                or support.get("review", {}).get("invalid", 0) or "error" in support)
+                or support.get("review", {}).get("invalid", 0) or "error" in support
+                or "error" in (report.negatives or {}))
 
 
 async def _release(release: Callable[[], Awaitable[Any]]) -> Any:
@@ -233,7 +236,7 @@ async def _refresh(conn: psycopg.AsyncConnection, *, settings: VendorkbSettings,
     else:
         minutes = (now - newest).total_seconds() / 60
         report.reason = f"settling: the newest document arrived {minutes:.0f} min ago"
-    kinds = (*mapper.BATCH_KINDS, *support.BATCH_KINDS)
+    kinds = (*mapper.BATCH_KINDS, *support.BATCH_KINDS, *negatives.BATCH_KINDS)
     if batch:
         report.open_batches = await llm_batch.in_flight(conn, kinds)
     if settings.extract_backend == "anthropic":
@@ -308,8 +311,25 @@ async def _refresh(conn: psycopg.AsyncConnection, *, settings: VendorkbSettings,
         else:
             report.support = dataclasses.asdict(checked)
             changed = changed or checked.check.calls > 0 or checked.review.calls > 0
+        if batch and settings.support_backend == "anthropic":  # it runs in batches only
+            untrue = await negatives.rejected_count(conn)
+            try:
+                async with track(dsn, "negatives") as run:
+                    denied = await negatives.run(conn, client=support_client, settings=settings,
+                                                 check_max_usd=support_max_usd,
+                                                 review_max_usd=support_review_max_usd, wait=False)
+                    bad = denied.check.invalid or denied.review.invalid
+                    await run.finish("failed" if bad else "succeeded", _details(denied))
+            except Exception as e:
+                log.exception("refresh: the negative check failed")
+                report.negatives = {"error": f"{type(e).__name__}: {e}"}
+                changed = changed or await negatives.rejected_count(conn) != untrue
+            else:
+                report.negatives = dataclasses.asdict(denied)
+                changed = changed or denied.check.answered > 0 or denied.review.answered > 0
         if batch and changed and (await llm_batch.in_flight(conn, kinds) > 0
-                                  or await support.waiting(conn, version) > 0):
+                                  or await support.waiting(conn, version) > 0
+                                  or await negatives.waiting(conn, version) > 0):
             report.capabilities_deferred, changed = True, False
             log.info("refresh: capabilities wait for the open batches and the support check")
     if changed:

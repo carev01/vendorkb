@@ -59,6 +59,8 @@ from typing import Any, NamedTuple
 
 import psycopg
 
+from vendorkb.claims.negatives import _HEADING as NEGATIVE_HEADING
+from vendorkb.claims.negatives import NOT_UNTRUE
 from vendorkb.claims.support import NOT_REJECTED
 from vendorkb.headings import nearest
 from vendorkb.store import retire_superseded
@@ -71,6 +73,11 @@ __all__ = ["CapFilter", "CapResult", "Conflict", "Fact", "build", "query"]
 
 _KEY = ("vendor", "product", "offering_id", "edition_id", "dimension_id", "target_id",
         "variant_id", "object_type_id", "cap_norm", "scope_norm", "cond_norm")
+
+
+# what the first line of a printed fact names
+_HEADER = ("vendor, product, offering_id, edition_id, dimension_id, target_id, variant_id,"
+           " object_type_id")
 
 
 def _norm(expr: str) -> str:
@@ -135,6 +142,7 @@ class Fact:
     target_scope: str | None  # what within the target, as the page words it ("shared mailboxes")
     offering_raw: str | None  # the page's wording, also when it names no offering we know
     edition_raw: str | None
+    extent: str | None  # a negative denies the "whole" header or an "exception"; None: not checked
     # filled after the rows are read (``_with_context``), not columns:
     quote_heading: str | None = None  # a nearer heading than section_path's (``headings.nearest``)
     # not_supported only: facts of the same vendor, product, offering, edition, dimension, target,
@@ -188,14 +196,15 @@ async def build(conn: psycopg.AsyncConnection) -> Built:
             return Built(0, retired)
         cur = await conn.execute(
             "SELECT count(*) FROM raw_claims r WHERE r.prompt_version LIKE %s"
-            f" AND r.mapped_version = %s AND r.dimension_id IS NOT NULL AND NOT {NOT_REJECTED}",
+            f" AND r.mapped_version = %s AND r.dimension_id IS NOT NULL"
+            f" AND NOT ({NOT_REJECTED} AND {NOT_UNTRUE})",
             (PROMPT_FAMILY, version))
         excluded = int((await cur.fetchone())[0])  # type: ignore[index]
         cur = await conn.execute(
             "INSERT INTO capabilities (claim_id, vendor, product, offering_id, edition_id,"
             " dimension_id, class_id, target_id, variant_id, object_type_id, kind, support,"
             " availability, default_state, value, unit, bound, conditions, doc_version,"
-            " taxonomy_version, scope, conflict_group, is_current, evidence_superseded)"
+            " taxonomy_version, scope, conflict_group, is_current, evidence_superseded, extent)"
             " SELECT claim_id, vendor, product, offering_id, edition_id, dimension_id,"
             " class_id, target_id, variant_id, object_type_id, kind, support, availability,"
             " default_state, value, unit, bound, conditions, fetched_at, %(ver)s,"
@@ -208,7 +217,10 @@ async def build(conn: psycopg.AsyncConnection) -> Built:
             f" THEN md5(jsonb_build_array({key})::text)::uuid END,"
             # current-version rows (superseded false sorts first) outrank superseded ones, then
             # the latest document wins
-            " rank() OVER (k ORDER BY superseded, fetched_at DESC) = 1, superseded"
+            " rank() OVER (k ORDER BY superseded, fetched_at DESC) = 1, superseded,"
+            # a negative nobody asked about stands beside a "yes" (claims.negatives): an exception
+            " CASE WHEN support = 'not_supported' THEN coalesce(extent, CASE WHEN"
+            " bool_or(support IN ('supported', 'partial')) OVER h THEN 'exception' END) END"
             # vendor and product come from the document, not the claim: the sync re-tags a
             # document (store.update_metadata) without touching its chunks or their claims
             " FROM (SELECT r.claim_id, d.vendor, d.product, r.offering_id, r.edition_id,"
@@ -216,6 +228,8 @@ async def build(conn: psycopg.AsyncConnection) -> Built:
             "  r.support, r.availability, r.default_state, r.value, r.unit, r.bound,"
             "  r.conditions, d.fetched_at, ch.superseded_at IS NOT NULL AS superseded,"
             "  dim.platform, r.target_method,"
+            "  (SELECT coalesce(v.review_extent, v.extent) FROM claim_negatives v"
+            f"   WHERE v.claim_id = r.claim_id AND v.heading = {NEGATIVE_HEADING}) AS extent,"
             f"  {_norm('r.capability_raw')} AS cap_norm,"
             f"  CASE WHEN r.object_type_id IS NULL THEN {_norm('r.target_scope')} END AS scope_norm,"
             f"  {_norm('r.conditions')} AS cond_norm FROM raw_claims r"
@@ -223,8 +237,8 @@ async def build(conn: psycopg.AsyncConnection) -> Built:
             "  JOIN documents d ON d.doc_id = ch.doc_id"
             "  JOIN dimensions dim ON dim.dimension_id = r.dimension_id"
             "  WHERE r.prompt_version LIKE %(family)s AND r.mapped_version = %(ver)s"
-            f"  AND {NOT_REJECTED}) s"
-            f" WINDOW k AS (PARTITION BY {key})",
+            f"  AND {NOT_REJECTED} AND {NOT_UNTRUE}) s"
+            f" WINDOW k AS (PARTITION BY {key}), h AS (PARTITION BY {_HEADER})",
             {"ver": version, "family": PROMPT_FAMILY})
         return Built(cur.rowcount, retired, excluded)
 
@@ -316,7 +330,7 @@ _FACT_COLUMNS = (
     " r.chunk_id::text, d.url, d.title, c.doc_version, c.taxonomy_version,"
     # the stored marker is as old as the last build; the chunk's own state is read now
     " (c.evidence_superseded OR ch.superseded_at IS NOT NULL), ch.section_path,"
-    " r.target_scope, r.offering, r.edition")
+    " r.target_scope, r.offering, r.edition, c.extent")
 _FROM = (" FROM capabilities c JOIN raw_claims r ON r.claim_id = c.claim_id"
          " JOIN chunks ch ON ch.chunk_id = r.chunk_id JOIN documents d ON d.doc_id = ch.doc_id"
          " LEFT JOIN dimensions dim ON dim.dimension_id = c.dimension_id")
@@ -334,11 +348,6 @@ def _fact(row: tuple) -> Fact:
     doc_version = values[28]
     values[28] = None if doc_version is None else doc_version.isoformat()
     return Fact(*values)
-
-
-# what the first line of a printed fact names
-_HEADER = ("vendor, product, offering_id, edition_id, dimension_id, target_id, variant_id,"
-           " object_type_id")
 
 
 async def _with_context(conn: psycopg.AsyncConnection, version: str,

@@ -186,7 +186,7 @@ def format_fact(n: int, f: Fact) -> str:
         when += "; a page fetched later says otherwise"
     lines = [f"[{n}] {f.vendor} · {f.product or 'unknown product'}"
              f"{f' ({where})' if where else ''} | {f.dimension_id} | {target} | "
-             f"{f.support.upper()}"]
+             f"{f.support.upper()}{' (AN EXCEPTION)' if f.extent == 'exception' else ''}"]
     lines.append(f"    claim: {_claim(f)}")
     if quals:
         lines.append("    " + "; ".join(quals))
@@ -214,7 +214,8 @@ def _claim(f: Fact) -> str:
     if f.edition_raw and not f.edition_id:
         text += f' — edition "{f.edition_raw}"'
     if f.support == "not_supported":
-        text += " — NOT supported; this denies only what this line says"
+        text += (" — NOT supported, for the whole of this dimension and target" if f.extent == "whole"
+                 else " — NOT supported; this denies only what this line says")
         if f.supported_beside:
             text += (f", while {f.supported_beside} other fact"
                      f"{'s say' if f.supported_beside > 1 else ' says'} supported under the same"
@@ -255,6 +256,8 @@ def _vendor_example(vendor: str, n: int, f: Fact | None) -> str:
     if len(quote) > EXAMPLE_QUOTE_SHOWN:
         quote = quote[:EXAMPLE_QUOTE_SHOWN] + " […]"
     target = f" | {f.target_id}" if f.target_id else ""
+    if f.extent == "exception":
+        target += " | AN EXCEPTION"
     if f.support == "not_supported":  # the vendor has no "yes" here: say what the "no" is about
         target += f" | {f.capability_raw}" + (f' for "{f.target_scope}"' if f.target_scope else "")
         if f.supported_beside:

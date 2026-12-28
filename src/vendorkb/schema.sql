@@ -561,6 +561,26 @@ CREATE TABLE IF NOT EXISTS claim_support (
     cost_usd double precision NOT NULL DEFAULT 0
 );
 
+-- What a not_supported claim denies (claims.negatives): ``holds``, whether the page section denies it
+-- for this vendor's product, and ``extent``, whether that denies the ``heading`` it was filed under
+-- (dimension|target|object type) as a ``whole`` or is an ``exception`` to it. The reviewer answers
+-- both again for a claim that does not hold; its answers stand. ``capabilities build`` leaves out a
+-- claim the reviewer rejects and copies the extent onto the fact.
+CREATE TABLE IF NOT EXISTS claim_negatives (
+    claim_id uuid PRIMARY KEY REFERENCES raw_claims ON DELETE CASCADE,
+    heading text NOT NULL,
+    holds boolean NOT NULL,
+    extent text NOT NULL CHECK (extent IN ('whole', 'exception')),
+    checker text NOT NULL,
+    checked_at timestamptz NOT NULL DEFAULT now(),
+    review_holds boolean,
+    review_extent text CHECK (review_extent IN ('whole', 'exception')),
+    reviewer text,
+    reviewed_at timestamptz,
+    cost_usd double precision NOT NULL DEFAULT 0
+);
+ALTER TABLE capabilities ADD COLUMN IF NOT EXISTS extent text;  -- a negative's; NULL: not checked
+
 -- Taxonomy-map adjudication decisions (BACKLOG 23), reused whenever the same question comes up
 -- again: the same prompt rules, model family, kind, phrase, workload class and candidates
 -- (``key`` hashes them). A later run, a re-map after a taxonomy change, or a run on another
