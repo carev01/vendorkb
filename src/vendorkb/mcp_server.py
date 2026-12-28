@@ -191,12 +191,20 @@ def format_fact(n: int, f: Fact) -> str:
     if len(quote) > QUOTE_SHOWN:
         quote = quote[:QUOTE_SHOWN] + " […]"
     lines.append(f'    quote: "{quote}"')
-    source = (f"    source: {f.title or 'untitled'} — {f.url or 'no url'}"
+    source = (f"    source: {f.title or 'untitled'}{_headings(f)} — {f.url or 'no url'}"
               f" (chunk {f.chunk_id}; {when})")
     if f.evidence_superseded:
         source += EARLIER_VERSION
     lines.append(source)
     return "\n".join(lines)
+
+
+def _headings(f: Fact) -> str:
+    """" › heading › heading": the last two headings over the fact's quote, the page title left
+    out; a quote such as "vSphere platform only" means nothing without them."""
+    path = [" ".join(p.split()) for p in f.section_path or []]
+    shown = [p for p in dict.fromkeys(path) if p and p != f.title][-2:]
+    return "".join(f" › {p}" for p in shown)
 
 
 _FACT_GROUPS = ("facts", "product_level", "product_wide", "unresolved_target")

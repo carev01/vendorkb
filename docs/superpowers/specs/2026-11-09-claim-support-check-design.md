@@ -151,6 +151,22 @@ Haiku's 16; both missed about 17 (estimated from 5 in 200). Most of those are tr
 that does not name the capability. It costs about $0.0012 a claim in batches. Earlier Haiku verdicts
 stand; only claims with no verdict are asked.
 
+**2026-12-28, later: both steps read the page section** (prompts `support-v3`, `review-v2`). The gold
+labels above judge the quote alone, which hid a flaw: read with its page section, 73 of 80 rejected
+claims were true, as were 36 of 40 flagged claims Haiku had extracted. Their quotes are list items,
+table rows and lead-ins that a heading explains. On 500 rejected claims not used for the prompt, with
+every claim either model still rejected judged blind, and 50 of the 423 both accepted:
+
+| checker, with the page section | rejects | rightly | cost per claim (batch) |
+|---|---|---|---|
+| Haiku 5.5, effort high | 63 | 39 | $0.00013 |
+| **Sonnet 5.6, effort high** | **68** | **47** | **$0.0025** |
+
+About 67 of the 500 were false (17 of them estimated from the sample). `--recheck-rejected` asks again
+the claims the earlier prompts rejected. Rejecting quotes that do not name the capability was
+considered and dropped: 4.7% of Haiku's quotes do not, nearly all have it in the heading or the lines
+above, and the facts are true. The MCP shows the headings with each fact instead.
+
 ## Not in scope
 
 - Claims outside topic dimensions.

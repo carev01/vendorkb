@@ -33,7 +33,7 @@ def _fact(**kw) -> Fact:
                 evidence_quote="Snapshots of  RDS\ninstances are immutable", chunk_id="k1",
                 url="https://docs.example/rds", title="Protecting RDS",
                 doc_version="2026-11-01T00:00:00+00:00", taxonomy_version="2-abc",
-                evidence_superseded=False)
+                evidence_superseded=False, section_path=[])
     return Fact(**{**base, **kw})
 
 
@@ -880,3 +880,10 @@ async def test_gather_evidence_logs_the_question(caplog):
     assert any(r.getMessage().startswith(
         'gather_evidence {"key": "main", "question": "Which vendors support X?", "shape": "enumeration", '
         '"topic": null, "retrieved": 0, "part": 1, "seconds": ') for r in caplog.records)
+
+
+def test_a_fact_shows_the_headings_over_its_quote():
+    """A list item or table row says little without them; the page title is not repeated."""
+    text = ms.format_fact(1, _fact(section_path=["Protecting RDS", "Vaults", "External  vault",
+                                                 "Limits"]))
+    assert "source: Protecting RDS › External vault › Limits — https://docs.example/rds" in text
