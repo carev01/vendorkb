@@ -2110,9 +2110,11 @@ dimensions:
 - id: protection.journal_sizing
   name: Recovery journal size
   definition: >-
-    How large the journal that holds a continuously protected workload's recovery points can or must
-    be: default, minimum, maximum and hard limits, percentages of the protected volume, and scratch
-    journals. Not how long its history reaches back, and not an alert about it.
+    The size of the recovery journal of continuous replication, in GB or as a percentage of the
+    protected volume: its default, minimum, maximum or hard limit, or that of a scratch journal.
+    Only the size itself. Not where the journal is stored, its thin provisioning, how far back its
+    history reaches, an alert about it, a file system's or database's journal or log, or the size of
+    any other volume.
   aliases: [
       journal size, maximum journal size, journal size limit, journal hard limit, unlimited journal
       size, minimum journal size, scratch journal size, journal sizing, initial journal size,
@@ -2121,8 +2123,10 @@ dimensions:
 - id: protection.initial_seeding
   name: Initial copy seeding
   definition: >-
-    Starting a replica, backup copy or cloud backup from data already at the destination or shipped
-    on a device, so that the first full transfer does not cross the network.
+    Starting a replica, backup copy or cloud backup from a copy of the data that is already at the
+    destination or was shipped there on a disk, tape or device, so that the first full transfer
+    avoids the network. Not an ordinary first synchronization over the network, re-initializing a
+    replica, or seeding a sandbox with data.
   aliases: [
       replica seeding, preseeded volume, preseeded disk, seed backup, initial seeding, offline
       seeding, seeding device, cloud seeding, physical seeding, seed the initial backup]
@@ -2178,8 +2182,10 @@ dimensions:
 - id: operations.wan_acceleration
   name: WAN acceleration
   definition: >-
-    Reducing or speeding up backup and replication traffic over slow links with caching, compression
-    or deduplication of the traffic itself. Not bandwidth throttling.
+    Reducing or speeding up backup or replication traffic over a slow or wide-area link by
+    compressing, deduplicating or caching the traffic itself, or with a WAN optimizer. Not a local
+    staging cache, the size or version of a cache, a cache for software updates, bandwidth
+    throttling or parallel streams.
   aliases: [
       wan accelerator, wan optimization, network acceleration, wan traffic compression, wan
       accelerator cache]
@@ -2190,8 +2196,14 @@ dimensions:
     Collecting logs or diagnostic data from the product for troubleshooting or for the vendor's
     support, including remote collection and support bundles.
   aliases: [
-      log collection, remote log collection, support bundle, diagnostic data collection, diagnostic
-      log collection]
+      log collection, remote log collection, support bundle, support bundle collection, diagnostic
+      data collection, diagnostic log collection, diagnostic information collection, diagnostic
+      collection, log collection for support, log collection for troubleshooting, send logs for
+      troubleshooting, remote log collection for support cases, remote log collection by support
+      engineers, support tunnel log collection, appliance log collection, log collection by job id,
+      download debug logs, must-gather diagnostic script, must-gather module, must-gather diagnostic
+      data collection, diagnostic data collection for ibm support]
+  lookup_only: true
   applies_to: all
 - id: cyber.security_change_monitoring
   name: Security change monitoring
@@ -2248,11 +2260,14 @@ dimensions:
 - id: recovery.tagged_recovery_points
   name: Tagged and manual recovery points
   definition: >-
-    Creating a recovery point on demand in a continuous or scheduled stream, or labelling a recovery
-    point so that it can be found and chosen for recovery.
+    Creating a recovery point (checkpoint, bookmark) by hand or on demand in addition to the
+    automatic ones, or giving a recovery point a name or label so that it can be found at recovery,
+    and managing such points. Not choosing among ordinary recovery points, nor their types,
+    retention, copying or archiving, nor cloud resource tags.
   aliases: [
       tagged checkpoint, manual checkpoint, checkpoint tagging, manual recovery point, user-defined
-      checkpoint, tagged recovery point, bookmark recovery point]
+      checkpoint, tagged recovery point, bookmark recovery point,
+      manual bookmark, bookmark management, creating checkpoints, adding checkpoints, checkpoint label]
   applies_to: all
 - id: security.identity_provisioning
   name: User provisioning from an identity provider
