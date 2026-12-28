@@ -6,14 +6,16 @@ from vendorkb.taxonomy.llm import build_request
 
 ROW = support.ClaimRow(claim_id="c1", vendor="Alpha", product=None, title="Locking copies",
                        capability="copy locking", target=None, support="partial",
-                       quote="Copies can be locked for up to 30 days.")
+                       quote="Copies can be locked for up to 30 days.",
+                       section="Copy locking\n\nCopies can be locked for up to 30 days.")
 
 
 def test_the_user_message_names_every_field_of_the_claim():
     assert support.user_message(ROW) == (
         "Vendor: Alpha\nProduct: (none)\nPage title: Locking copies\n"
         "Capability: copy locking\nTarget: (none)\nSupport: partial\n"
-        "Evidence quote: Copies can be locked for up to 30 days.")
+        "Evidence quote: Copies can be locked for up to 30 days.\n\n<page_section>\n"
+        "Copy locking\n\nCopies can be locked for up to 30 days.\n</page_section>")
 
 
 @pytest.mark.parametrize("text, verdict", [('{"supported": true}', True),

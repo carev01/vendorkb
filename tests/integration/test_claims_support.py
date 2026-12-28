@@ -30,8 +30,8 @@ TOPIC = {"id": "loss", "name": "Data loss", "triggers": ["data loss"],
               "dimensions": ["coverage.restore"]}]}
 RETENTION, FREQUENCY, RESTORE = ("retention.maximum_period", "schedule.backup_frequency",
                                  "coverage.restore")
-CHECKER = "anthropic/claude-haiku-5.5@high/support-v2"
-REVIEWER = "anthropic/claude-opus-5.5@low/review-v1"
+CHECKER = "anthropic/claude-haiku-5.5@high/support-v3"
+REVIEWER = "anthropic/claude-opus-5.5@low/review-v2"
 
 
 def _settings(**overrides) -> VendorkbSettings:
@@ -606,8 +606,8 @@ async def test_batch_mode_checks_then_reviews_the_flagged_and_waits_for_both(vkb
         rows = await _rows(conn)
         assert rows[good][:1] == (True,) and rows[kept][:3] == (False, rows[kept][1], True)
         assert rows[bad][0] is False and rows[bad][2] is False
-        assert rows[good][1] == "claude-haiku-5-5@high/support-v2"
-        assert rows[bad][3] == "claude-opus-5-5@low/review-v1"
+        assert rows[good][1] == "claude-haiku-5-5@high/support-v3"
+        assert rows[bad][3] == "claude-opus-5-5@low/review-v2"
         assert (report.check.supported, report.check.unsupported) == (1, 2)
         assert (report.review.supported, report.review.unsupported) == (1, 1)
         assert (report.flagged, report.rejected, report.in_flight) == (0, 1, 0)
@@ -691,5 +691,49 @@ async def test_batch_mode_needs_the_anthropic_backend(vkb_dsn, tmp_path):
         with pytest.raises(ValueError, match="anthropic backend"):
             await support.run(conn, client=None, settings=_settings(), check_max_usd=1.0,
                               review_max_usd=1.0, mode="batch")
+    finally:
+        await conn.close()
+
+
+async def test_both_steps_read_the_page_section_of_the_quote(vkb_dsn, tmp_path):
+    conn = await connect(vkb_dsn)
+    try:
+        version = await _fresh(conn, tmp_path)
+        await _fact(conn, version, RETENTION, "bare", text="External vault\n\n* vSphere only.")
+        fake = Fake({"bare": False})
+        await support.run(conn, client=fake, settings=_settings(), check_max_usd=1.0,
+                          review_max_usd=1.0)
+        assert len(fake.calls) == 2
+        for call in fake.calls:
+            assert ("<page_section>\nExternal vault\n\n* vSphere only.\n</page_section>"
+                    in call["messages"][1]["content"])
+    finally:
+        await conn.close()
+
+
+async def test_recheck_asks_only_the_claims_an_earlier_prompt_rejected(vkb_dsn, tmp_path):
+    conn = await connect(vkb_dsn)
+    try:
+        version = await _fresh(conn, tmp_path)
+        old = await _fact(conn, version, RETENTION, "rejected before")
+        new = await _fact(conn, version, RETENTION, "rejected now")
+        kept = await _fact(conn, version, RETENTION, "kept by the review")
+        passed = await _fact(conn, version, RETENTION, "passed")
+        other = await _fact(conn, version, RESTORE, "out of scope",
+                            mapped_version="2-older")
+        for claim, ok, review in ((old, False, False), (new, False, False), (kept, False, True),
+                                  (passed, True, None), (other, False, False)):
+            await _verdict(conn, claim, ok, review)
+        await conn.execute("UPDATE claim_support SET reviewer = %s WHERE claim_id = %s",
+                           (REVIEWER, new))
+        assert await support.reset_rejected(conn) == 1
+        assert set(await _rows(conn)) == {new, kept, passed, other}
+        assert await support.waiting(conn, version) == 1  # so no build publishes it unchecked
+
+        fake = Fake({"rejected before": True})
+        report = await support.run(conn, client=fake, settings=_settings(), check_max_usd=1.0,
+                                   review_max_usd=1.0)
+        assert (report.check.supported, report.rejected) == (1, 2)
+        assert await support.reset_rejected(conn) == 0
     finally:
         await conn.close()

@@ -1,5 +1,6 @@
-"""The claim support check (BACKLOG 36): does a claim's evidence quote show that the vendor's
-product has the capability? The evidence gate only checks that the quote is verbatim.
+"""The claim support check (BACKLOG 36): does the page section a claim's evidence quote comes from
+show that the vendor's product has the capability? The evidence gate only checks that the quote is
+verbatim.
 
 In scope: claims of the v3 family mapped under the current taxonomy version, with support
 ``supported`` or ``partial``, on a dimension of an aspect of any loaded topic. Two steps, each
@@ -13,9 +14,8 @@ writing ``claim_support`` as its replies arrive:
 ``capabilities build`` leaves out the rejected claims only: a flagged claim stays until its
 review, so a wrong flag never costs a fact, and a vendor whose facts the reviewer rejects all
 loses its "yes". A verdict is per claim, so nothing depends on the topics or the other claims
-at build time. (Calibration on 1,078 gold-labelled facts: the checker flags 41% of the
-unsupported facts and 2.6% of the supported ones; the reviewer kept all 26 wrongly flagged facts
-and confirmed 34 of the 41 unsupported ones.)
+at build time. (Calibration: the spec's 2026-12-28 section.) ``reset_rejected`` makes the claims an
+earlier review prompt rejected due again (``vendorkb claims support --recheck-rejected``).
 
 Both steps run ``support_concurrency`` calls at once on the support backend (``SUPPORT_BACKEND``:
 the Anthropic API by default, or an OpenAI-compatible endpoint). Each call is estimated before it
@@ -59,8 +59,8 @@ from vendorkb.topics import load_topics
 log = logging.getLogger(__name__)
 
 LOCK_KEY = 0x766B65  # single-flight across support runs (sync 0x766B62 ... propose 0x766B64)
-CHECK_PROMPT_VERSION = "support-v2"
-REVIEW_PROMPT_VERSION = "review-v1"
+CHECK_PROMPT_VERSION = "support-v3"
+REVIEW_PROMPT_VERSION = "review-v2"
 # Room for the thinking the effort allows (the calibration's replies averaged about 100 thinking
 # tokens for Haiku at high, 40 for Opus at low); a reply cut off at it is unusable, asked again
 # later. Each call is estimated at this much output, so a budget bounds the worst case.
@@ -69,39 +69,28 @@ MAX_TOKENS = 2500  # thinking counts; the longest of 1,781 Sonnet replies took 1
 FATAL_STATUS = frozenset({401, 402, 403, 404})
 CHARS_PER_TOKEN = 4
 
+# Both steps read the page section the quote comes from (chunks hold at most about 4,800
+# characters): most quotes that do not name the capability are list items, table rows and lead-ins
+# that their heading explains. Judged by the quote alone (support-v2, review-v1), 73 of 80
+# rejected claims were true.
 CHECK_SYSTEM = (
-    "You check one capability claim extracted from a backup vendor's documentation: does the "
-    "evidence quote show that THIS vendor's product (the vendor, product and page given) has or "
-    "supports the stated capability?\n"
-    "Answer true when the quote states it or plainly implies it for this product. That includes "
-    "a quote that gives a requirement, version, limit or condition of the capability (\"X "
-    "requires version 8.1 or later\", \"X is supported for the following storage vendors\"), "
-    "that tells how to configure, use or manage the capability in this product (\"You can update "
-    "the IdP configuration\"), or that lists what the capability supports. For a 'partial' claim "
-    "a stated limit still counts.\n"
-    "Answer false when the quote is generic advice or explains a concept without saying this "
-    "product does it; describes another product, a third party's own feature, or a feature of "
-    "the protected application rather than of this product; or concerns something other than "
-    "the stated capability.\n"
+    "You check one capability claim extracted from a backup vendor's documentation: does "
+    "the page section show that THIS vendor's product (the vendor, product and page given) "
+    "has or supports the stated capability, as the claim states it?\n"
+    "The evidence quote is where the claim was found; read it with its heading and the "
+    "lines around it. A quote that is a list item, a table row or a lead-in takes its "
+    "meaning from them.\n"
+    "Answer true when the section states it or plainly implies it for this product. That "
+    "includes a requirement, version, limit or condition of the capability, how to "
+    "configure, use or manage it in this product, or a list of what it supports. For a "
+    "'partial' claim a stated limit still counts.\n"
+    "Answer false when the section does not say it, says the opposite, or says it only as a "
+    "future plan; when it is generic advice; when the capability belongs to another "
+    "vendor's product, a third party, a cloud service, a storage system or the protected "
+    "application, and this product merely uses or mentions it; or when the claim misreads "
+    "the quote.\n"
     'Reply with JSON {"supported": true} or {"supported": false}.')
-REVIEW_SYSTEM = (
-    "You review one capability claim extracted from a backup vendor's documentation. Decide one "
-    "thing: does the evidence quote show that this vendor's product has or supports the stated "
-    "capability? Use only the claim's fields and no outside knowledge.\n"
-    "Answer true when the quote states it, or plainly implies it, for this vendor's product. "
-    "These count: a requirement, version, limit or condition of the capability; how to "
-    "configure, use, manage or troubleshoot it in this product; a list of what it supports, or "
-    "a setting value of it; for a 'partial' claim, a stated limit. The capability may belong to "
-    "another product of the same vendor. A product that creates or configures immutability, "
-    "locking or retention on a storage system counts.\n"
-    "Answer false when the quote is generic advice or a concept explanation that does not say "
-    "this product does it; when the capability belongs to another vendor's product, a cloud "
-    "service, a storage system or the protected application and this product merely uses or "
-    "reports on it; when the quote is about something other than the stated capability; or when "
-    "it does not mention the capability at all.\n"
-    "The target is context only: judge the capability. When unsure, give the answer a careful "
-    "reader of the quote alone would give.\n"
-    'Reply with JSON {"supported": true} or {"supported": false}.')
+REVIEW_SYSTEM = CHECK_SYSTEM.replace("You check one", "You review one", 1)
 REPLY_SCHEMA = object_schema({"supported": {"type": "boolean"}})
 CHECK_KIND, REVIEW_KIND = "support-check", "support-review"  # llm_batches kinds
 BATCH_KINDS = (CHECK_KIND, REVIEW_KIND)
@@ -117,6 +106,7 @@ class ClaimRow:
     target: str | None
     support: str
     quote: str
+    section: str  # the text of the chunk the quote comes from
 
 
 @dataclass
@@ -164,7 +154,7 @@ def user_message(row: ClaimRow) -> str:
     return (f"Vendor: {row.vendor}\nProduct: {row.product or '(none)'}\n"
             f"Page title: {row.title}\nCapability: {row.capability}\n"
             f"Target: {row.target or '(none)'}\nSupport: {row.support}\n"
-            f"Evidence quote: {row.quote}")
+            f"Evidence quote: {row.quote}\n\n<page_section>\n{row.section}\n</page_section>")
 
 
 def parse_verdict(text: str | None) -> bool:
@@ -184,7 +174,7 @@ async def topic_dimensions(conn: psycopg.AsyncConnection) -> list[str]:
 
 
 _ROW = ("r.claim_id::text, d.vendor, d.product, coalesce(d.title, ''), r.capability_raw,"
-        " r.target_raw, r.support, r.evidence_quote")
+        " r.target_raw, r.support, r.evidence_quote, ch.text")
 _SOURCE = (" FROM raw_claims r JOIN chunks ch ON ch.chunk_id = r.chunk_id"
            " JOIN documents d ON d.doc_id = ch.doc_id"
            " WHERE r.prompt_version LIKE %(family)s AND r.mapped_version = %(ver)s"
@@ -211,6 +201,23 @@ async def flagged_ids(conn: psycopg.AsyncConnection) -> list[str]:
     cur = await conn.execute("SELECT claim_id::text FROM claim_support WHERE NOT supported"
                              " AND review_supported IS NULL ORDER BY claim_id")
     return [row[0] for row in await cur.fetchall()]
+
+
+async def reset_rejected(conn: psycopg.AsyncConnection) -> int:
+    """Drop the verdicts of the in-scope claims that an earlier review prompt rejected, so the next
+    run asks them again; returns how many. Until it has, ``waiting`` counts them, so the refresh
+    does not rebuild capabilities with them unchecked."""
+    version = await current_version(conn)
+    dims = await topic_dimensions(conn)
+    if version is None or not dims:
+        return 0
+    cur = await conn.execute(
+        "DELETE FROM claim_support s WHERE s.review_supported = false"
+        " AND s.reviewer NOT LIKE %(current)s AND s.claim_id IN"
+        f" (SELECT r.claim_id{_SOURCE})",
+        {"current": "%/" + REVIEW_PROMPT_VERSION, "family": PROMPT_FAMILY, "ver": version,
+         "dims": dims})
+    return cur.rowcount
 
 
 async def rejected_count(conn: psycopg.AsyncConnection) -> int:

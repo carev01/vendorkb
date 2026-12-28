@@ -122,8 +122,9 @@ stack.
   - `vendorkb claims support` (`claims/support.py`, BACKLOG 36; spec
     `specs/2026-11-09-claim-support-check-design.md`):
     - the checker (`SUPPORT_MODEL`, Sonnet 5.6 at effort high since 2026-12-28; Haiku 5.5 before,
-      whose verdicts stand) asks whether the quote shows each
-      positive claim of a topic dimension (`claim_support`);
+      whose verdicts stand) asks whether the page section the quote comes from shows each
+      positive claim of a topic dimension (`claim_support`). Never judge a claim by its quote alone:
+      until 2026-12-28 both steps did, and about 86% of what they rejected was true;
     - the reviewer (`SUPPORT_REVIEW_MODEL`, Opus 5.5 at effort low) re-asks every claim the
       checker flagged;
     - `capabilities build` leaves out only the rejected claims (`Built.support_excluded`). A
@@ -325,6 +326,7 @@ credit and the job list. How to read it:
   (`> **Figure:**`) added to pages some hours after a crawl.
 - A normal week costs about $1 to $1.50 on Anthropic for the fallback, map and support, plus the
   extraction: about $0.4 per 1,000 chunks with Haiku in batches (6,727 chunks, $2.61, 10 minutes),
+  the Sonnet support check about $2.5 per 1,000 claims in scope,
   or $1 to $3 a week on Vast.
 
 **Running it by hand** (after the user's go-ahead)

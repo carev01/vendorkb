@@ -363,6 +363,10 @@ async def _claims(settings: VendorkbSettings, args: argparse.Namespace) -> int:
 
                 for kind in support.BATCH_KINDS:
                     await llm_batch.reset_failed(conn, kind)
+            if args.recheck_rejected:
+                reset = await support.reset_rejected(conn)
+                print(f"{reset} claims rejected by an earlier prompt are due again",
+                      file=sys.stderr)
             async with track(settings.vendorkb_dsn, "support") as run:
                 checked = await support.run(conn, client=client, settings=settings,
                                             check_max_usd=args.check_max_usd,
@@ -601,6 +605,8 @@ def _parser() -> argparse.ArgumentParser:
                         " (the next run carries on) instead of waiting for the batches")
     c.add_argument("--retry-failed", action="store_true",
                    help="batch mode: first make the claims whose asks failed 3 times due again")
+    c.add_argument("--recheck-rejected", action="store_true",
+                   help="first make the claims an earlier review prompt rejected due again")
     c.add_argument("--poll-seconds", type=float, default=60.0)
     s = sub.add_parser("taxonomy", help="grow (propose), load and apply (map) the taxonomy")
     tax = s.add_subparsers(dest="taxonomy_cmd", required=True)

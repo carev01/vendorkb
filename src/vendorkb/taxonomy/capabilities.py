@@ -130,6 +130,7 @@ class Fact:
     doc_version: str | None  # documents.fetched_at, ISO 8601
     taxonomy_version: str
     evidence_superseded: bool  # the claim is on an earlier version of its page
+    section_path: list[str]  # the headings over the quote: a list item or table row needs them
 
 
 @dataclass(frozen=True)
@@ -304,7 +305,7 @@ _FACT_COLUMNS = (
     " c.conflict_group::text, c.is_current, r.capability_raw, r.target_raw, r.evidence_quote,"
     " r.chunk_id::text, d.url, d.title, c.doc_version, c.taxonomy_version,"
     # the stored marker is as old as the last build; the chunk's own state is read now
-    " (c.evidence_superseded OR ch.superseded_at IS NOT NULL)")
+    " (c.evidence_superseded OR ch.superseded_at IS NOT NULL), ch.section_path")
 _FROM = (" FROM capabilities c JOIN raw_claims r ON r.claim_id = c.claim_id"
          " JOIN chunks ch ON ch.chunk_id = r.chunk_id JOIN documents d ON d.doc_id = ch.doc_id"
          " LEFT JOIN dimensions dim ON dim.dimension_id = c.dimension_id")
