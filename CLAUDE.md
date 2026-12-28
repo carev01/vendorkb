@@ -206,7 +206,11 @@ results `docs/superpowers/taxonomy-v2-claims-v3-2026-11-06.md`):**
   at build, and `query` also reads the chunk's own state, so a sync marks its facts before the
   next build; `is_current` is as built); the MCP fact text says "from an earlier version of the
   page", as does a `read_section` of a superseded chunk. Product-wide facts never appear as
-  target facts.
+  target facts. A printed fact has a `claim` line (capability phrase, `target_scope`, unmapped
+  offering/edition): the header names only dimension and target, which is wider, and most
+  NOT_SUPPORTED facts are one exception under a header the vendor otherwise supports
+  (`supported_beside`). `quote_heading` (`headings.py`) is the heading nearest the quote, as a merged
+  chunk keeps only its first section's path. "Says otherwise" is printed only inside a conflict group.
 - **Production runs v2.** Most CLI commands call `init_schema` first; its drop of the v1
   features/targets/aliases/capabilities tables only fires on v1-shaped tables.
 - **Evals:** `eval/findability.py coverage|claims|chunks-candidates|chunks-score`, run against a
