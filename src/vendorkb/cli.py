@@ -349,10 +349,12 @@ async def _access(settings: VendorkbSettings, args: argparse.Namespace) -> int:
 
 
 async def _claims(settings: VendorkbSettings, args: argparse.Namespace) -> int:
-    from vendorkb.claims import regate, support
+    from vendorkb.claims import negatives, regate, support
 
     conn = await connect(settings.vendorkb_dsn)
-    client = _support_client(settings) if args.claims_cmd == "support" else None
+    client = (_support_client(settings) if args.claims_cmd == "support" else
+              _extract_client(settings.model_copy(update={"extract_backend": "anthropic"}))
+              if args.claims_cmd == "negatives" else None)
     try:
         await init_schema(conn, embed_dim=settings.embed_dim)
         if args.claims_cmd == "support":
@@ -378,6 +380,17 @@ async def _claims(settings: VendorkbSettings, args: argparse.Namespace) -> int:
                 code = 1 if checked.check.invalid or checked.review.invalid else 0
                 await run.finish("failed" if code else "succeeded", _details(checked))
             print(json.dumps(dataclasses.asdict(checked)))
+            return code
+        if args.claims_cmd == "negatives":
+            async with track(settings.vendorkb_dsn, "negatives") as run:
+                denied = await negatives.run(conn, client=client, settings=settings,
+                                             check_max_usd=args.check_max_usd,
+                                             review_max_usd=args.review_max_usd, limit=args.limit,
+                                             wait=not args.no_wait,
+                                             poll_seconds=args.poll_seconds)
+                code = 1 if denied.check.invalid or denied.review.invalid else 0
+                await run.finish("failed" if code else "succeeded", _details(denied))
+            print(json.dumps(dataclasses.asdict(denied)))
             return code
         report = await regate.regate(conn, batch_size=args.batch_size, dry_run=args.dry_run)
     finally:
@@ -617,6 +630,18 @@ def _parser() -> argparse.ArgumentParser:
                                      "claims that now fail move to rejected_claims")
     c.add_argument("--batch-size", type=int, default=1000)
     c.add_argument("--dry-run", action="store_true", help="count only; change nothing")
+    c = cl.add_parser("negatives", help="check whether each not_supported claim holds and denies"
+                                        " its whole heading or an exception, then review the ones"
+                                        " that do not hold (claims.negatives; Message Batches)")
+    c.add_argument("--check-max-usd", type=float, default=1.0,
+                   help="checker budget for this run (default 1.0)")
+    c.add_argument("--review-max-usd", type=float, default=1.0,
+                   help="reviewer budget for this run (default 1.0)")
+    c.add_argument("--limit", type=int, default=None,
+                   help="at most this many claims per step (a smoke test)")
+    c.add_argument("--no-wait", action="store_true",
+                   help="collect what has ended, submit what is due, and exit")
+    c.add_argument("--poll-seconds", type=float, default=60.0)
     c = cl.add_parser("support", help="check whether the quotes of topic-dimension claims show the"
                                       " vendor has the capability, then review every flagged"
                                       " claim (claims.support)")

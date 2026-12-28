@@ -34,7 +34,7 @@ def _fact(**kw) -> Fact:
                 url="https://docs.example/rds", title="Protecting RDS",
                 doc_version="2026-11-01T00:00:00+00:00", taxonomy_version="2-abc",
                 evidence_superseded=False, section_path=[], target_scope=None,
-                offering_raw=None, edition_raw=None)
+                offering_raw=None, edition_raw=None, extent=None)
     return Fact(**{**base, **kw})
 
 
@@ -918,3 +918,14 @@ def test_a_fact_shows_the_headings_over_its_quote():
     text = ms.format_fact(1, _fact(section_path=["Protecting RDS", "Vaults", "External  vault",
                                                  "Limits"]))
     assert "source: Protecting RDS › External vault › Limits — https://docs.example/rds" in text
+
+
+def test_a_checked_negative_says_whether_it_is_the_whole_or_an_exception():
+    exception = ms.format_fact(1, _fact(support="not_supported", extent="exception"))
+    assert "| aws.rds | NOT_SUPPORTED (AN EXCEPTION)" in exception
+    assert "this denies only what this line says" in exception
+    whole = ms.format_fact(1, _fact(support="not_supported", extent="whole"))
+    assert "| aws.rds | NOT_SUPPORTED\n" in whole
+    assert "NOT supported, for the whole of this dimension and target" in whole
+    assert "AN EXCEPTION" in ms._vendor_example("Acme", 1, _fact(support="not_supported",
+                                                                 extent="exception"))

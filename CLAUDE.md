@@ -132,6 +132,12 @@ stack.
 
     `SUPPORT_BACKEND` is anthropic (`ANTHROPIC_API_KEY`) by default, and each step has its own
     budget. The refresh runs both steps too.
+  - `vendorkb claims negatives` (`claims/negatives.py`, table `claim_negatives`, in every batch
+    refresh): what a `not_supported` claim denies. Sonnet 5.6 (`NEGATIVE_MODEL`, effort low), reading the
+    page section, says whether it holds and whether it denies its whole heading or an `exception`; the
+    support reviewer re-asks the ones that do not hold, and the build leaves out what it rejects. Only
+    two kinds are asked: no "yes" under the same heading, or a quote from a table row. The rest are
+    exceptions by rule. About 6% are full refusals; Haiku was too unreliable for this.
   - a re-synced page (`store.write_document`) is written per chunk. A new chunk whose
     `chunker.reuse_key` equals a current chunk's (whitespace, link targets, backslashes and
     "Last Updated" lines ignored), with every claim quote still in the text, reuses that chunk:

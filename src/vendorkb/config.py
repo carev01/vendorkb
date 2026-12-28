@@ -121,6 +121,11 @@ class VendorkbSettings(BaseSettings):
     support_review_model: str = "claude-opus-5-6"
     support_review_effort: str = "low"
     support_concurrency: int = 8  # calls in flight per step
+    # The negative check (claims.negatives): does a not_supported claim hold, and does it deny the
+    # whole heading or an exception? On the Anthropic API; SUPPORT_REVIEW_MODEL re-asks the ones
+    # that do not hold. Not Haiku: half of its "whole" were wrong in the pilot.
+    negative_model: str = "claude-sonnet-5-6"
+    negative_effort: str = "low"
     # The weekly quality check (`vendorkb quality`): the model that judges a sample of published
     # facts, on the Anthropic API (ANTHROPIC_API_KEY).
     quality_model: str = "claude-opus-5-6"
