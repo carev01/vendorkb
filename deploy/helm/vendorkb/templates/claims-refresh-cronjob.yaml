@@ -1,10 +1,14 @@
 {{- if .Values.claimsRefresh.enabled }}
 {{- $c := .Values.claimsRefresh }}
+{{- $claude := eq $c.extract.backend "anthropic" }}
 {{- $vast := $c.extract.vast.endpoint }}
-{{- if not (or $vast $c.extract.baseUrl) }}
-{{- fail "claimsRefresh.extract.vast.endpoint (deploy/vast) or claimsRefresh.extract.baseUrl (an OpenAI-compatible endpoint ending in /v1) is required" }}
+{{- if not (has $c.extract.backend (list "anthropic" "openai")) }}
+{{- fail "claimsRefresh.extract.backend must be anthropic or openai" }}
 {{- end }}
-{{- if and $vast (not $c.extract.vast.searchParams) }}
+{{- if not (or $claude $vast $c.extract.baseUrl) }}
+{{- fail "claimsRefresh.extract.backend openai needs claimsRefresh.extract.vast.endpoint (deploy/vast) or claimsRefresh.extract.baseUrl (an OpenAI-compatible endpoint ending in /v1)" }}
+{{- end }}
+{{- if and (not $claude) $vast (not $c.extract.vast.searchParams) }}
 {{- fail "claimsRefresh.extract.vast.searchParams is required with vast.endpoint (deploy/vast/endpoint.env)" }}
 {{- end }}
 {{- if and $c.batch (or (ne $c.map.backend "anthropic") (ne $c.support.backend "anthropic")) }}
@@ -16,8 +20,8 @@
 {{- end }}
 {{- range $job := $jobs }}
 # `vendorkb refresh` (src/vendorkb/claims/refresh.py). vendorkb-claims-refresh contacts nothing
-# until the sync has brought chunks no extraction has touched, then wakes the scaled-to-zero
-# extraction endpoint once per burst, extracts them, maps and support-checks their claims and
+# until the sync has brought chunks no extraction has touched, then extracts them (extract.backend
+# anthropic: Message Batches; openai: wakes the scaled-to-zero endpoint once per burst), maps and support-checks their claims and
 # rebuilds capabilities. With claimsRefresh.batch, map and support run on the Message Batches
 # API, one round per run, and vendorkb-claims-collect (often, --no-extract: it never wakes the
 # GPU) carries the open batches on until the facts are published.
@@ -73,7 +77,16 @@ spec:
                 {{- end }}
               {{- include "vendorkb.env" $ | nindent 14 }}
                 # These win over the shared ConfigMap and secret (env beats envFrom).
-                - {name: EXTRACT_BACKEND, value: openai}
+                - {name: EXTRACT_BACKEND, value: {{ $c.extract.backend | quote }}}
+                {{- if $claude }}
+                {{- with $c.extract.anthropic }}
+                - {name: EXTRACT_MODEL, value: {{ .model | quote }}}
+                - {name: EXTRACT_PROMPT_VERSION, value: {{ .promptVersion | quote }}}
+                - {name: EXTRACT_MAX_TOKENS, value: {{ .maxTokens | quote }}}
+                - {name: EXTRACT_EFFORT, value: {{ .effort | quote }}}
+                - {name: EXTRACT_RUN_MAX_USD, value: {{ .maxUsd | quote }}}
+                {{- end }}
+                {{- else }}
                 {{- if $vast }}
                 # the proxy URL and the Vast key (VAST_API_KEY, in the secret) as the
                 # extraction endpoint; wake replaces failing workers (claims/vast.py)
@@ -86,15 +99,16 @@ spec:
                 - {name: EXTRACT_BASE_URL, value: {{ $c.extract.baseUrl | quote }}}
                 {{- end }}
                 - {name: EXTRACT_MODEL, value: {{ $c.extract.model | quote }}}
+                - {name: EXTRACT_PROMPT_VERSION, value: {{ $c.extract.promptVersion | quote }}}
                 - {name: EXTRACT_MAX_TOKENS, value: {{ $c.extract.maxTokens | quote }}}
                 - {name: EXTRACT_EFFORT, value: low}
-                - {name: EXTRACT_CONCURRENCY, value: {{ $c.extract.concurrency | quote }}}
                 # GPU time is billed by the GPU host (Vast), not per token: nominal prices keep the
                 # extraction ledger (real API spend) at zero.
                 - {name: EXTRACT_PRICE_IN_PER_MTOK, value: "0.000001"}
                 - {name: EXTRACT_PRICE_OUT_PER_MTOK, value: "0.000001"}
-                # The extraction cap counts every run ever ledgered (the Anthropic pilots: $84 by
-                # 2026-11-17), so the default $25 refused the first refresh before any chunk.
+                {{- end }}
+                - {name: EXTRACT_CONCURRENCY, value: {{ $c.extract.concurrency | quote }}}
+                # The extraction cap counts every run ever ledgered, not this run alone.
                 - {name: EXTRACT_BUDGET_USD, value: {{ $c.extract.budgetUsd | quote }}}
                 - {name: EXTRACT_FALLBACK_MODEL, value: {{ $c.extract.fallback.model | quote }}}
                 - {name: EXTRACT_FALLBACK_MAX_USD, value: {{ $c.extract.fallback.maxUsd | quote }}}

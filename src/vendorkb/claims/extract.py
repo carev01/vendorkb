@@ -61,8 +61,10 @@ from vendorkb.config import VendorkbSettings
 
 log = logging.getLogger(__name__)
 
-# Each prompt revision bumps the minor version (v3 = first precision round, v3.1 = after round 1).
-PROMPT_VERSION = "claims-v3.1"
+# Each prompt revision bumps the minor version (v3 = first precision round, v3.1 = after round 1,
+# v3.2 = tuned for Haiku, 2026-12-28). This is the default of EXTRACT_PROMPT_VERSION; the
+# distilled 9B was trained on v3.1 and must keep it (``SYSTEM_PROMPTS``).
+PROMPT_VERSION = "claims-v3.2"
 PROMPT_FAMILY = "claims-v3%"  # claims-v3, claims-v3.1, ...: every revision of the v3 schema
 MAX_TOKENS = 2000  # the default of ``settings.extract_max_tokens``
 # Errors that mean the reply was cut off at max_tokens ("length": OpenAI-compatible
@@ -74,8 +76,11 @@ TRUNCATION_ERRORS = ("length", "max_tokens")
 # corpus run; 51 of 2,083 chunks on 2026-11-23), and it does so on every attempt.
 REPEAT_LIMIT = 3
 # Errors the fallback model (``settings.extract_fallback_model``) takes over: a loop, stopped
-# ("repetition") or run to the limit ("length").
-FALLBACK_ERRORS = ("length", "repetition")
+# ("repetition") or run to the limit ("length"; "max_tokens" from the Anthropic API).
+FALLBACK_ERRORS = ("length", "max_tokens", "repetition")
+# A batch run whose budget admits only part of the chunks goes on in rounds, as each batch's real
+# cost replaces its worst-case estimate; a later round smaller than this is not worth a batch.
+MIN_BATCH_ROUND = 100
 MAX_ATTEMPTS = 3  # an errored chunk is 'failed' (never retried) after this many attempts
 SUPPORT_VALUES = ("supported", "partial", "not_supported", "unclear")
 KIND_VALUES = ("capability", "licensing", "service")
@@ -205,7 +210,7 @@ def validate_claim(claim: dict[str, Any]) -> str | None:
     return None
 
 
-SYSTEM_PROMPT = """\
+_PROMPT_V3_1 = """\
 You extract claims from one chunk of a backup vendor's product documentation.
 
 A claim is one fact the chunk states about the product. Each claim has:
@@ -314,6 +319,62 @@ states, one claim per distinct fact, target and object type. Skip navigation tex
 boilerplate. If the chunk states no claim, return {"claims": []}.\
 """
 
+# claims-v3.2: v3.1 with tighter target, splitting and relevance rules. Under v3.1 Haiku wrote 40%
+# more claims than the distilled 9B (split lists, the product's own components as targets, screen
+# layouts); under v3.2, 13% more, with fewer wrong ones.
+_V3_2_EDITS: tuple[tuple[str, str], ...] = (
+    ("name what they protect or connect to, or use null. ",
+     "name what they protect or connect to, or use null. The product's own storage, repositories, "
+     "vaults, pools, clusters, policies, jobs, alarms, reports, tenants and user accounts are its "
+     "own components too: a fact about them has target null, unless the text names the workload "
+     "they serve, and then the target is that workload. "),
+    ("gives six claims, each with one target_scope and the same evidence_quote. ",
+     "gives six claims, each with one target_scope and the same evidence_quote. Split only by "
+     "object type or by target. A list of anything else (regions, browsers, versions, languages, "
+     "roles, permissions, settings, options, search criteria, file formats) is ONE claim, with "
+     "the list summarized in conditions. "),
+    ("a storage location of the product.",
+     "a storage location of the product. Backups, snapshots, backup versions, archives, policies, "
+     "jobs and the product's own users are not object types of a workload: use null."),
+    ("do not carry over conditions from other sentences about other things.",
+     "do not carry over conditions from other sentences about other things. When a limitation or "
+     'a "not_supported" holds only for one component, portal, edition, method or mode of the '
+     "product, conditions (or offering or edition) must say so: never let it read as a limit of "
+     "the whole product."),
+    ("Never extract these:\n",
+     "Extract a fact only if someone choosing or comparing backup products could ask about it. "
+     "State each fact once: if several sentences of the chunk say the same thing, keep the "
+     "clearest one.\n\n"
+     "Never extract these:\n"
+     "- how the user interface is laid out: what a page, menu, column, button, filter or wizard "
+     "step shows or is called;\n"
+     "- definitions and internal workings of the product's own objects (what a job consists of, "
+     "what a parameter means, how a setting is inherited);\n"
+     '- headings, lead-ins ("The following are supported:") and links with no fact in them;\n'),
+)
+
+
+def _edited(prompt: str, edits: tuple[tuple[str, str], ...]) -> str:
+    for old, new in edits:
+        if prompt.count(old) != 1:
+            raise ValueError(f"the prompt must hold this text once: {old!r}")
+        prompt = prompt.replace(old, new)
+    return prompt
+
+
+SYSTEM_PROMPTS = {"claims-v3.1": _PROMPT_V3_1,
+                  "claims-v3.2": _edited(_PROMPT_V3_1, _V3_2_EDITS)}
+SYSTEM_PROMPT = SYSTEM_PROMPTS[PROMPT_VERSION]
+
+
+def prompt_version(settings: VendorkbSettings) -> str:
+    """The prompt this run extracts with (EXTRACT_PROMPT_VERSION, else the current one)."""
+    version = settings.extract_prompt_version or PROMPT_VERSION
+    if version not in SYSTEM_PROMPTS:
+        raise ValueError(f"unknown EXTRACT_PROMPT_VERSION {version!r}:"
+                         f" one of {', '.join(SYSTEM_PROMPTS)}")
+    return version
+
 
 @dataclass(frozen=True)
 class ChunkRow:
@@ -410,7 +471,7 @@ def build_request(chunk: ChunkRow, settings: VendorkbSettings) -> dict[str, Any]
         "max_tokens": settings.extract_max_tokens,
         # One cache breakpoint on the (static) system prompt: every chunk after the first
         # reads it from the cache.
-        "system": [{"type": "text", "text": SYSTEM_PROMPT,
+        "system": [{"type": "text", "text": SYSTEM_PROMPTS[prompt_version(settings)],
                     "cache_control": {"type": "ephemeral"}}],
         "messages": [{"role": "user", "content": content}],
         "output_config": {"effort": settings.extract_effort,
@@ -434,7 +495,8 @@ def build_openai_request(chunk: ChunkRow, settings: VendorkbSettings) -> dict[st
     return {
         "model": settings.extract_model,
         "max_tokens": settings.extract_max_tokens,
-        "messages": [{"role": "system", "content": SYSTEM_PROMPT}, *req["messages"]],
+        "messages": [{"role": "system", "content": SYSTEM_PROMPTS[prompt_version(settings)]},
+                     *req["messages"]],
         "response_format": {"type": "json_schema", "json_schema": {
             "name": "claims", "strict": True, "schema": CLAIM_SCHEMA}},
         "extra_body": {"usage": {"include": True}, "reasoning": {"effort": settings.extract_effort}},
@@ -576,7 +638,7 @@ async def _record(conn: psycopg.AsyncConnection, chunk_id: str, chunk: ChunkRow 
     it is rejected. Only a new or 'errored' extraction row is (re)written, and never twice by
     the same batch, so a resumed batch is idempotent and 'done' / 'failed' rows are final.
     """
-    model = settings.extract_model
+    model, version = settings.extract_model, prompt_version(settings)
     cost = _cost(outcome, batch=batch, settings=settings)
     report.input_tokens += outcome.total_input_tokens
     report.output_tokens += outcome.output_tokens
@@ -612,7 +674,7 @@ async def _record(conn: psycopg.AsyncConnection, chunk_id: str, chunk: ChunkRow 
             " WHERE extractions.status = 'errored'"
             "   AND extractions.last_batch_id IS DISTINCT FROM EXCLUDED.last_batch_id"
             " RETURNING extraction_id, status",
-            (uuid.uuid4(), chunk_id, model, PROMPT_VERSION, outcome.status,
+            (uuid.uuid4(), chunk_id, model, version, outcome.status,
              None if outcome.error is None else _no_nul(outcome.error),
              ledger_id, len(accepted), outcome.total_input_tokens, outcome.output_tokens, cost,
              MAX_ATTEMPTS))
@@ -632,7 +694,7 @@ async def _record(conn: psycopg.AsyncConnection, chunk_id: str, chunk: ChunkRow 
                     " %s,%s,%s,%s,%s,%s,%s,%s,%s)",
                     [(uuid.uuid4(), *meta, cl["capability"].strip(), _field(cl, "target"),
                       cl["support"], _field(cl, "conditions"), r.span,
-                      cl["evidence_quote"], _no_nul(r.reason), model, PROMPT_VERSION,
+                      cl["evidence_quote"], _no_nul(r.reason), model, version,
                       *_v3_values(cl))
                      for cl, r in accepted])
             if rejected:
@@ -645,7 +707,7 @@ async def _record(conn: psycopg.AsyncConnection, chunk_id: str, chunk: ChunkRow 
                     " %s,%s,%s,%s,%s,%s,%s,%s,%s)",
                     [(uuid.uuid4(), *meta, _field(cl, "capability"), _field(cl, "target"),
                       _field(cl, "support"), _field(cl, "conditions"), None,
-                      _field(cl, "evidence_quote"), _no_nul(r.reason), model, PROMPT_VERSION,
+                      _field(cl, "evidence_quote"), _no_nul(r.reason), model, version,
                       *_v3_values(cl))
                      for cl, r in rejected])
     if status == "done":
@@ -718,21 +780,22 @@ async def _load_chunks(conn: psycopg.AsyncConnection, ids: list[str]) -> dict[st
     return {row[0]: ChunkRow(*row) for row in await cur.fetchall()}
 
 
-async def _final_ids(conn: psycopg.AsyncConnection, ids: list[str],
-                     model: str) -> dict[str, str]:
+async def _final_ids(conn: psycopg.AsyncConnection, ids: list[str], model: str,
+                     version: str) -> dict[str, str]:
     """chunk_id -> 'done' | 'failed' for the chunks that must not be submitted again."""
     cur = await conn.execute(
         "SELECT chunk_id::text, status FROM extractions WHERE chunk_id = ANY(%s::uuid[])"
         " AND extractor_model=%s AND prompt_version=%s AND status IN ('done', 'failed')",
-        (ids, model, PROMPT_VERSION))
+        (ids, model, version))
     return {cid: status for cid, status in await cur.fetchall()}
 
 
-async def _reset_truncated(conn: psycopg.AsyncConnection, ids: list[str], model: str) -> int:
+async def _reset_truncated(conn: psycopg.AsyncConnection, ids: list[str], model: str,
+                           version: str) -> int:
     cur = await conn.execute(
         "UPDATE extractions SET status='errored', attempts=0 WHERE chunk_id = ANY(%s::uuid[])"
         " AND extractor_model=%s AND prompt_version=%s AND status IN ('errored', 'failed')"
-        " AND error = ANY(%s)", (ids, model, PROMPT_VERSION, list(TRUNCATION_ERRORS)))
+        " AND error = ANY(%s)", (ids, model, version, list(TRUNCATION_ERRORS)))
     log.info("extract: reset %d truncated chunks for a retry", cur.rowcount)
     return cur.rowcount
 
@@ -893,7 +956,7 @@ async def _run_sync(conn: psycopg.AsyncConnection, pending: list[ChunkRow], *, c
     await conn.execute(
         "INSERT INTO extract_batches (batch_id, extractor_model, prompt_version, chunk_ids,"
         " est_cost_usd, actual_cost_usd, status) VALUES (%s,%s,%s,'{}',0,0,'submitted')",
-        (ledger_id, settings.extract_model, PROMPT_VERSION))
+        (ledger_id, settings.extract_model, prompt_version(settings)))
     slots = asyncio.Semaphore(max(1, settings.extract_concurrency))
     db = asyncio.Lock()
     in_flight = 0.0
@@ -1039,7 +1102,7 @@ async def _held_by_unconfirmed(conn: psycopg.AsyncConnection, settings: Vendorkb
     cur = await conn.execute(
         "SELECT batch_id, chunk_ids FROM extract_batches WHERE status='submitted'"
         " AND batch_id LIKE %s AND extractor_model=%s AND prompt_version=%s",
-        (PENDING_LEDGER_PREFIX + "%", settings.extract_model, PROMPT_VERSION))
+        (PENDING_LEDGER_PREFIX + "%", settings.extract_model, prompt_version(settings)))
     rows = await cur.fetchall()
     for batch_id, chunk_ids in rows:
         log.warning("extract: batch row %s (%d chunks) never learned its batch id: check the"
@@ -1049,18 +1112,25 @@ async def _held_by_unconfirmed(conn: psycopg.AsyncConnection, settings: Vendorkb
     return {str(c) for _, chunk_ids in rows for c in chunk_ids}
 
 
-async def _resume_batches(conn: psycopg.AsyncConnection, *, client: Any,
-                          settings: VendorkbSettings, report: ExtractReport,
-                          poll_seconds: float, tracker: _Progress | None = None) -> None:
+async def open_batches(conn: psycopg.AsyncConnection,
+                       settings: VendorkbSettings) -> list[tuple[str, list[str]]]:
+    """(batch id, chunk ids) of this model and prompt's batches whose results are not stored yet:
+    a run was stopped while it waited. The next batch-mode run stores them."""
     cur = await conn.execute(
         "SELECT batch_id, chunk_ids FROM extract_batches WHERE status='submitted'"
         " AND batch_id NOT LIKE %s AND batch_id NOT LIKE %s AND extractor_model=%s"
         " AND prompt_version=%s ORDER BY submitted_at",
         (SYNC_LEDGER_PREFIX + "%", PENDING_LEDGER_PREFIX + "%", settings.extract_model,
-         PROMPT_VERSION))
-    for batch_id, chunk_ids in await cur.fetchall():
+         prompt_version(settings)))
+    return [(r[0], list(r[1])) for r in await cur.fetchall()]
+
+
+async def _resume_batches(conn: psycopg.AsyncConnection, *, client: Any,
+                          settings: VendorkbSettings, report: ExtractReport,
+                          poll_seconds: float, tracker: _Progress | None = None) -> None:
+    for batch_id, chunk_ids in await open_batches(conn, settings):
         log.info("extract: resuming batch %s (%d requests)", batch_id, len(chunk_ids))
-        await _process_batch(conn, batch_id, list(chunk_ids), client=client,
+        await _process_batch(conn, batch_id, chunk_ids, client=client,
                              settings=settings, report=report, poll_seconds=poll_seconds,
                              tracker=tracker)
         report.resumed_batches += 1
@@ -1069,24 +1139,43 @@ async def _resume_batches(conn: psycopg.AsyncConnection, *, client: Any,
 async def _run_batch(conn: psycopg.AsyncConnection, pending: list[ChunkRow], *, client: Any,
                      settings: VendorkbSettings, spent: float, report: ExtractReport,
                      poll_seconds: float, tracker: _Progress | None = None) -> None:
-    items: list[tuple[ChunkRow, dict[str, Any]]] = []
-    estimate = spent
-    for chunk in pending:
-        request = build_request(chunk, settings)
-        estimate += _estimate(request, batch=True, settings=settings)
-        if estimate > settings.extract_budget_usd:
+    """Submit ``pending`` and store the results, in rounds: each round admits the chunks whose
+    worst case fits what is left of the budget, and once its batches are processed their real
+    cost (a fraction of that) makes room for the next. A round after the first stops the run
+    when it would admit neither all that is left nor ``MIN_BATCH_ROUND``."""
+    first = True
+    while pending:
+        items: list[tuple[ChunkRow, dict[str, Any]]] = []
+        estimate = spent
+        for chunk in pending:
+            request = build_request(chunk, settings)
+            estimate += _estimate(request, batch=True, settings=settings)
+            if estimate > settings.extract_budget_usd:
+                break
+            items.append((chunk, request))
+        if len(items) < len(pending) and (not items
+                                          or not first and len(items) < MIN_BATCH_ROUND):
             report.stopped_by_budget = True
-            log.warning("extract: budget $%.2f admits %d of %d chunks (spent $%.4f)",
-                        settings.extract_budget_usd, len(items), len(pending), spent)
-            break
-        items.append((chunk, request))
+            log.warning("extract: budget $%.2f reached (spent $%.4f); %d chunks wait",
+                        settings.extract_budget_usd, spent, len(pending))
+            return
+        await _submit(conn, items, client=client, settings=settings, report=report,
+                      poll_seconds=poll_seconds, tracker=tracker)
+        pending, first = pending[len(items):], False
+        spent = await _spent(conn)
+
+
+async def _submit(conn: psycopg.AsyncConnection, items: list[tuple[ChunkRow, dict[str, Any]]],
+                  *, client: Any, settings: VendorkbSettings, report: ExtractReport,
+                  poll_seconds: float, tracker: _Progress | None) -> None:
+    """Submit the requests as batches (under the API's caps) and store each one's results."""
     for group in _groups(items):
         chunk_ids = [chunk.chunk_id for chunk, _ in group]
         pending_id = f"{PENDING_LEDGER_PREFIX}{uuid.uuid4()}"
         await conn.execute(  # ledger first: a crash after the submit must not lose the spend
             "INSERT INTO extract_batches (batch_id, extractor_model, prompt_version, chunk_ids,"
             " est_cost_usd, status) VALUES (%s,%s,%s,%s,%s,'submitted')",
-            (pending_id, settings.extract_model, PROMPT_VERSION, chunk_ids,
+            (pending_id, settings.extract_model, prompt_version(settings), chunk_ids,
              sum(_estimate(r, batch=True, settings=settings) for _, r in group)))
         try:
             batch = await client.messages.batches.create(requests=[
@@ -1127,13 +1216,14 @@ async def run(conn: psycopg.AsyncConnection, chunk_ids: list[str], *, client: An
         return report
     try:
         if retry_truncated:
-            report.reset_truncated = await _reset_truncated(conn, ids, settings.extract_model)
+            report.reset_truncated = await _reset_truncated(
+                conn, ids, settings.extract_model, prompt_version(settings))
         if mode == "batch":
             await _resume_batches(conn, client=client, settings=settings, report=report,
                                   poll_seconds=poll_seconds, tracker=tracker)
         held = await _held_by_unconfirmed(conn, settings, report)
         chunks = await _load_chunks(conn, ids)
-        final = await _final_ids(conn, ids, settings.extract_model)
+        final = await _final_ids(conn, ids, settings.extract_model, prompt_version(settings))
         missing = [i for i in ids if i not in chunks and i not in final]
         if missing:
             log.warning("extract: %d chunk ids not current chunks in the database (skipped), "

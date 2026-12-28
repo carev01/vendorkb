@@ -48,11 +48,17 @@ class VendorkbSettings(BaseSettings):
     sync_page_size: int = 200  # feed records per embed call + transaction in `vendorkb sync`
     # Claim extraction (M3): Claude Haiku 5.5 via the Anthropic SDK. The key falls back to
     # the ANTHROPIC_API_KEY environment variable when empty. The budget is a hard cap on the
-    # estimated spend recorded in `extractions` (all runs together). The prompt version is
-    # not a setting: it is `claims.extract.PROMPT_VERSION`, bumped with the prompt in code.
+    # estimated spend recorded in `extractions` (all runs together). The prompts are
+    # in code (`claims.extract.SYSTEM_PROMPTS`); extract_prompt_version picks one ("" = the
+    # current one, `extract.PROMPT_VERSION`): the distilled 9B needs the claims-v3.1 it was
+    # trained on.
     anthropic_api_key: str = ""
     extract_model: str = "claude-haiku-5-5"
+    extract_prompt_version: str = ""
     extract_budget_usd: float = 25.0
+    # A cap on what one `vendorkb refresh` extracts with on the Anthropic API, on top of the
+    # overall budget; 0 = only the overall budget.
+    extract_run_max_usd: float = 0.0
     # `taxonomy propose`: a cap on the spend of all runs together (`propose_runs`), on top
     # of each run's --max-usd.
     propose_budget_usd: float = 20.0
