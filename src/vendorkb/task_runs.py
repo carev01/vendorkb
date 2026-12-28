@@ -23,7 +23,8 @@ import psycopg
 
 log = logging.getLogger(__name__)
 
-KINDS = ("sync", "refresh", "extract", "map", "support", "capabilities", "propose")
+KINDS = ("sync", "refresh", "extract", "map", "support", "capabilities", "propose",
+         "quality")
 HEARTBEAT_S = 30.0
 STALLED_AFTER_S = 300  # a running row whose heartbeat is older than this counts as stalled
 DEAD_AFTER_S = 3600  # a running row silent this long is dead: the next run ends it failed

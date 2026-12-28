@@ -373,6 +373,18 @@ async def _with_context(conn: psycopg.AsyncConnection, version: str,
                               [f.title or "", *(f.section_path or [])])) for f in facts}
 
 
+async def by_id(conn: psycopg.AsyncConnection, claim_ids: list[str]) -> list[Fact]:
+    """The published facts of these claims, as ``query`` returns them."""
+    version = await current_version(conn)
+    if version is None:
+        return []
+    cur = await conn.execute(f"SELECT {_FACT_COLUMNS}{_FROM} WHERE c.taxonomy_version = %s"
+                             f" AND c.claim_id = ANY(%s::uuid[]){_ORDER}", (version, claim_ids))
+    facts = [_fact(row) for row in await cur.fetchall()]
+    full = await _with_context(conn, version, facts)
+    return [full[f.claim_id] for f in facts]
+
+
 CONTEXT_PAGE = 500  # chunk texts read at a time
 CONFLICT_MEMBERS = 10  # members listed per conflict group (``Conflict.size`` counts them all)
 

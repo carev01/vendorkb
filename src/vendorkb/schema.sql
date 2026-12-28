@@ -672,5 +672,31 @@ CREATE TABLE IF NOT EXISTS task_runs (
     heartbeat_at timestamptz NOT NULL DEFAULT now(),
     ended_at timestamptz
 );
+-- The weekly quality check (quality.py): one row per run, and the facts it had judged. ``gauges``
+-- are shares over the claims new since the run before; ``rates`` shares of the graded facts. A
+-- fact keeps its printed text: its claim may be gone by the time a person looks.
+CREATE TABLE IF NOT EXISTS quality_runs (
+    run_id uuid PRIMARY KEY,
+    started_at timestamptz NOT NULL DEFAULT now(),
+    ended_at timestamptz,
+    taxonomy_version text,
+    gauges jsonb NOT NULL DEFAULT '{}',
+    sampled int NOT NULL DEFAULT 0,
+    graded int NOT NULL DEFAULT 0,
+    serious int NOT NULL DEFAULT 0,
+    rates jsonb NOT NULL DEFAULT '{}',
+    alarms text[] NOT NULL DEFAULT '{}',
+    cost_usd double precision NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS quality_facts (
+    run_id uuid NOT NULL REFERENCES quality_runs ON DELETE CASCADE,
+    claim_id uuid NOT NULL,
+    stratum text NOT NULL,
+    shown text NOT NULL,
+    verdict jsonb NOT NULL,
+    serious boolean NOT NULL,
+    PRIMARY KEY (run_id, claim_id)
+);
+
 CREATE INDEX IF NOT EXISTS task_runs_running ON task_runs (kind) WHERE state = 'running';
 CREATE INDEX IF NOT EXISTS task_runs_ended ON task_runs (kind, ended_at DESC);

@@ -1,0 +1,46 @@
+{{- if .Values.quality.enabled }}
+{{- $q := .Values.quality }}
+# `vendorkb quality` (src/vendorkb/quality.py): weekly, after the refresh and its collects. It
+# measures the new claims, has a sample of published facts judged (ANTHROPIC_API_KEY) and exits 1
+# when an alarm trips: a failed Job here means "look at the quality panels", not a broken pod.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: vendorkb-quality
+  labels: {{- include "vendorkb.labels" . | nindent 4 }}
+spec:
+  schedule: {{ $q.schedule | quote }}
+  suspend: {{ $q.suspend }}
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: {{ $q.activeDeadlineSeconds }}
+      template:
+        spec:
+          restartPolicy: Never
+          {{- include "vendorkb.pullSecrets" . | nindent 10 }}
+          {{- include "vendorkb.podSecurity" . | nindent 10 }}
+          containers:
+            - name: quality
+              image: {{ include "vendorkb.image" . }}
+              imagePullPolicy: {{ .Values.image.pullPolicy }}
+              command:
+                - vendorkb
+                - quality
+                - --new
+                - {{ $q.newFacts | quote }}
+                - --old
+                - {{ $q.oldFacts | quote }}
+                - --max-usd
+                - {{ $q.maxUsd | quote }}
+              {{- include "vendorkb.env" . | nindent 14 }}
+                - {name: QUALITY_MODEL, value: {{ $q.model | quote }}}
+                - {name: QUALITY_EFFORT, value: {{ $q.effort | quote }}}
+              {{- include "vendorkb.envFrom" . | nindent 14 }}
+              {{- include "vendorkb.containerSecurity" . | nindent 14 }}
+              resources: {{- toYaml $q.resources | nindent 16 }}
+{{- end }}

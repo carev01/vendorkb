@@ -115,7 +115,8 @@ ALLOWED = {
     "vendorkb_task_total", "vendorkb_task_spent_usd", "vendorkb_task_started_timestamp_seconds",
     "vendorkb_task_last_success_timestamp_seconds",
     "vendorkb_task_last_failure_timestamp_seconds", "vendorkb_backlog", "vendorkb_batches_open",
-    "vendorkb_batch_oldest_age_seconds", "vendorkb_batch_items", "vendorkb_corpus",
+    "vendorkb_batch_oldest_age_seconds", "vendorkb_quality", "vendorkb_quality_alarms",
+    "vendorkb_quality_timestamp_seconds", "vendorkb_batch_items", "vendorkb_corpus",
     "vendorkb_extraction_errors", "vendorkb_taxonomy_info", "vendorkb_pipeline_spend_usd",
     "vendorkb_table_size_bytes", "vendorkb_sync_cursor_timestamp_seconds",
     "vendorkb_metrics_refresh_ok", "vendorkb_metrics_refresh_timestamp_seconds",
@@ -174,7 +175,7 @@ def test_dashboard_json_valid():
     panels = dash["panels"] + [p for row in dash["panels"] for p in row.get("panels", [])]
     assert not any("datasource" in p for p in panels)
     assert [p["title"] for p in dash["panels"] if p["type"] == "row"] == [
-        "Right now", "Pipeline", "Usage", "Database"]
+        "Right now", "Pipeline", "Usage", "Quality", "Database"]
 
 
 def test_dashboard_usage_is_user_only():

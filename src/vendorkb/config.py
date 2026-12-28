@@ -121,6 +121,10 @@ class VendorkbSettings(BaseSettings):
     support_review_model: str = "claude-opus-5-6"
     support_review_effort: str = "low"
     support_concurrency: int = 8  # calls in flight per step
+    # The weekly quality check (`vendorkb quality`): the model that judges a sample of published
+    # facts, on the Anthropic API (ANTHROPIC_API_KEY).
+    quality_model: str = "claude-opus-5-6"
+    quality_effort: str = "low"
     # MCP server (`vendorkb mcp`): the bearer token every request must carry (required), and
     # the Host headers it answers (comma-separated; "host:*" allows any port).
     mcp_bearer_token: str = ""
