@@ -92,16 +92,22 @@ stack.
       MCP server, backend and caches. A new table the tools read needs a GRANT in
       `access.READ_TABLES` (and a policy if it names a vendor).
   - `vendorkb refresh` (`claims/refresh.py`, weekly CronJob `vendorkb-claims-refresh`): acts
-    only when the sync brought chunks no extraction touched, once the feed is quiet; then wakes
-    the scaled-to-zero extraction endpoint (`deploy/vast`: a Vast.ai serverless endpoint;
+    only when the sync brought chunks no extraction touched, once the feed is quiet; then extracts,
+    maps (MAP_BASE_URL / MAP_API_KEY, else the EXTRACT_ ones; required with VAST_ENDPOINT),
+    support-checks and rebuilds capabilities. Two extractors (Helm `claimsRefresh.extract.backend`):
+    - `anthropic` (default since 2026-12-28): Haiku 5.5 at effort high, prompt `claims-v3.2`, in
+      Message Batches the run waits for (`EXTRACT_RUN_MAX_USD` per run; in rounds when the worst
+      case does not fit). A batch a stopped run left open is stored by the next run, the hourly
+      collect included. Blind-graded against the 9B: 93% of claims correct on 500 unseen chunks,
+      and 93% vs 87% on the same held-out chunks.
+    - `openai`: the distilled 9B with `claims-v3.1`, the prompt it was trained on
+      (`EXTRACT_PROMPT_VERSION`). The refresh wakes the scaled-to-zero extraction endpoint (`deploy/vast`: a Vast.ai serverless endpoint;
     `claims/vast.py` wakes it through `https://openai.vast.ai/<endpoint>` and destroys and
     excludes failing workers, since Vast reboots a bad host instead of moving off it, and destroys
     them once the extraction ends, since a stopped worker still bills its disk; the wake fails at
-    once below $5 of Vast credit and sets a stopped endpoint active), extracts,
-    maps (MAP_BASE_URL / MAP_API_KEY, else the EXTRACT_ ones; required with VAST_ENDPOINT),
-    support-checks and rebuilds capabilities. The Vast calls are streamed (`EXTRACT_STREAM`:
+    once below $5 of Vast credit and sets a stopped endpoint active). The Vast calls are streamed (`EXTRACT_STREAM`:
     the proxy answers 504 after ~60 s); a reply repeating one claim 3 times is stopped
-    (`repetition`), and chunks left at `repetition` or `length` go to
+    (`repetition`), and chunks left at `repetition`, `length` or `max_tokens` go to
     `EXTRACT_FALLBACK_MODEL` (Opus 5.5) in one Anthropic batch, at most
     `EXTRACT_FALLBACK_MAX_USD` a run; such chunks alone make a run due, without waking Vast.
   - Message Batches (BACKLOG 37, `llm_batch.py`; tables `llm_batches`, `llm_batch_items`):
@@ -143,7 +149,8 @@ stack.
 results `docs/superpowers/taxonomy-v2-claims-v3-2026-11-06.md`):**
 - **Purpose:** the system *finds* comparison information for an MCP agent or people; it never
   builds tables or rates vendors.
-- **claims v3** (`PROMPT_VERSION` `claims-v3.1`; every prompt change bumps the minor version):
+- **claims v3** (`PROMPT_VERSION` `claims-v3.2`, texts in `SYSTEM_PROMPTS`; every prompt change
+  bumps the minor version, and `claims-v3.1` stays as it is for the 9B):
   - 14 fields, including kind (capability, licensing, service), target_scope, offering,
     edition, availability, default_state, and value/unit/bound. No `requires`; prices are never
     claims.
@@ -287,8 +294,8 @@ suite before pushing, not only the tests of the file you changed.
   export MAP_BACKEND=anthropic MAP_MODEL=claude-haiku-5-5
   exec uv run vendorkb "$@"   # from the repo root
   ```
-- Which key does what: `ANTHROPIC_API_KEY` is used only by the batch steps (fallback, map, support,
-  propose). The MCP's `answer_question` uses the `JUDGE_*` settings (gpt-6.2-sol on Azure OpenAI), so
+- Which key does what: `ANTHROPIC_API_KEY` is used only by the batch steps (extraction, fallback,
+  map, support, propose). The MCP's `answer_question` uses the `JUDGE_*` settings (gpt-6.2-sol on Azure OpenAI), so
   an Anthropic key change needs no MCP restart. CronJobs read the secret at each job start.
 - The user sets a key without showing it:
   `read -rs K && kubectl -n vendorkb patch secret vendorkb-secret --type merge -p "{\"stringData\":{\"ANTHROPIC_API_KEY\":\"$K\"}}" && unset K`.
@@ -305,7 +312,8 @@ credit and the job list. How to read it:
 - Capabilities are rebuilt only once the support review is done. The review reserves about 20 times
   its real cost, so $1 admits about 24 claims per collect, and a queue of 100 takes about five hourly
   collects. To clear it at once: `vendorkb claims support --check-max-usd 1 --review-max-usd 7`.
-- A `refresh` that fails within seconds: read the job's log. The usual cause is Vast credit below $5
+- A `refresh` that fails within seconds: read the job's log. With the Vast extractor (backend
+  `openai`) the usual cause is Vast credit below $5
   (2026-11-29, 2026-12-27): nothing is lost, the chunks wait, and it needs credit from the user and a
   manual run. Auto top-up covers a run under way; it does not make a run start. Vast posts charges
   about a day late, so read the balance (`console.vast.ai/api/v0/users/current/`) just before
@@ -313,7 +321,9 @@ credit and the job list. How to read it:
 - A 401 at the fallback batch is a bad `ANTHROPIC_API_KEY`.
 - Large waves of chunks come from upstream DocExtractor runs: re-crawls, and image descriptions
   (`> **Figure:**`) added to pages some hours after a crawl.
-- A normal week costs about $1 to $1.50 on Anthropic plus $1 to $3 on Vast.
+- A normal week costs about $1 to $1.50 on Anthropic for the fallback, map and support, plus the
+  extraction: about $0.5 per 1,000 chunks with Haiku in batches (an estimate until the first run),
+  or $1 to $3 a week on Vast.
 
 **Running it by hand** (after the user's go-ahead)
 - A refresh now, without the settle wait: `kubectl -n vendorkb create job
@@ -392,4 +402,5 @@ A taxonomy change needs no deploy, only a load.
   look unsupported.
 - **Shell:** `pkill -f` matches its own shell (exit 144), so kill by PID. System `python3` has no PyYAML:
   use `uv run python`. Provider keys for local paid work are in the `.env` of the sibling `graph-rag`
-  repo; this repo has none locally.
+  repo; this repo has none locally. Its `ANTHROPIC_API_KEY` is dead (401, 2026-12-28): ask the user
+  before using the production key instead, and do not use OpenRouter unasked.

@@ -1,3 +1,4 @@
+import hashlib
 import json
 import uuid
 from types import SimpleNamespace
@@ -158,7 +159,7 @@ def test_schema_and_request_shape():
     assert "thinking" not in req and "temperature" not in req
     assert req["messages"][0]["role"] == "user" and TEXT in req["messages"][0]["content"]
     assert "rubrik" in req["messages"][0]["content"]
-    assert extract.PROMPT_VERSION == "claims-v3.1"
+    assert extract.PROMPT_VERSION == "claims-v3.2"
 
 
 
@@ -1668,3 +1669,48 @@ async def test_cli_claims_regate(vkb_dsn, monkeypatch, capsys):
     assert code == 0
     out = json.loads(capsys.readouterr().out)
     assert (out["checked"], out["moved"]) == (3, 1)
+
+
+V3_1_SHA = "5e01baa591a11175c5ffe2a0c28fb2de5f816c18f2889435d561b72a5e70867b"
+
+
+def test_the_prompt_version_is_a_setting():
+    chunk = extract.ChunkRow(chunk_id="c1", doc_id="d1", vendor="rubrik", product=None,
+                             version=None, title="T", section_path=["A"], text=TEXT)
+    old = _settings(extract_prompt_version="claims-v3.1")
+    for request in (extract.build_request(chunk, old)["system"][0]["text"],
+                    extract.build_openai_request(chunk, old)["messages"][0]["content"]):
+        assert request == extract.SYSTEM_PROMPTS["claims-v3.1"] != extract.SYSTEM_PROMPT
+    # the distilled 9B was trained on exactly this text
+    assert hashlib.sha256(extract.SYSTEM_PROMPTS["claims-v3.1"].encode()).hexdigest() == V3_1_SHA
+    assert "is ONE claim" in extract.SYSTEM_PROMPT
+    with pytest.raises(ValueError, match="EXTRACT_PROMPT_VERSION"):
+        extract.build_request(chunk, _settings(extract_prompt_version="claims-v9"))
+
+
+async def test_a_batch_run_goes_on_in_rounds_as_real_costs_come_in(vkb_dsn):
+    conn = await connect(vkb_dsn)
+    try:
+        await _fresh(conn)
+        ids = await _doc(conn, texts=[TEXT] * 4)
+        more = await _doc(conn, texts=[TEXT] * 5)
+        reply = ("succeeded", _message({"claims": []}, tokens=(10, 1)))
+        one = extract._estimate(extract.build_request(
+            (await extract._load_chunks(conn, ids))[ids[0]], _settings()),
+            batch=True, settings=_settings())
+        tight = _settings(extract_budget_usd=one * 2.5)  # two worst cases at a time
+
+        client = FakeClient(batches=FakeBatches({i: reply for i in [*ids, *more]}))
+        report = await extract.run(conn, ids, client=client, settings=tight, mode="batch",
+                                   poll_seconds=0)
+        # a second round of two takes all that is left
+        assert [len(b) for b in client.messages.batches.created] == [2, 2]
+        assert report.done == 4 and report.stopped_by_budget is False
+
+        report = await extract.run(conn, more, client=client, settings=tight, mode="batch",
+                                   poll_seconds=0)
+        # 3 left, 2 fit: too small a round to be worth a batch
+        assert [len(b) for b in client.messages.batches.created] == [2, 2, 2]
+        assert report.done == 2 and report.stopped_by_budget is True
+    finally:
+        await conn.close()

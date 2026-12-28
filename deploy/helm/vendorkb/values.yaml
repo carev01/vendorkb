@@ -114,6 +114,19 @@ claimsRefresh:
   activeDeadlineSeconds: 21600
   backoffLimit: 0
   extract:
+    # anthropic: Claude through the Message Batches API (ANTHROPIC_API_KEY), no GPU endpoint.
+    # openai: the distilled 9B on Vast (vast.endpoint) or any OpenAI-compatible endpoint
+    # (baseUrl), with model, promptVersion and maxTokens below. Switching back is this one value.
+    backend: anthropic
+    anthropic:
+      model: claude-haiku-5-5
+      promptVersion: claims-v3.2
+      effort: high
+      maxTokens: 16000     # thinking counts against it
+      # New spend per run. Each batch reserves its worst case (about $0.0042 a chunk, 10x the
+      # real $0.0004-0.0005), so $30 admits ~7,000 chunks at once; the rest follow in further
+      # batches of the same run as the real costs come in.
+      maxUsd: 30
     # The Vast serverless endpoint (deploy/vast/README.md). searchParams is the worker
     # group's offer filter as in deploy/vast/endpoint.env, without machine exclusions (the
     # refresh adds those when a worker fails); workerReadySeconds is how long one worker may
@@ -124,17 +137,18 @@ claimsRefresh:
       workerReadySeconds: 900
     baseUrl: ""            # instead of vast: any OpenAI-compatible endpoint, ending in /v1
     model: vendorkb-qwen3.5-9b-r2
+    promptVersion: claims-v3.1   # the prompt the 9B was trained on
     maxTokens: 8000        # the corpus run's limit; a cut-off chunk is retried, then failed
     concurrency: 32
     limit: 20000           # chunks per run; a backlog this large runs without settling
     warmupSeconds: 3600    # how long to wait for the scaled-to-zero endpoint (a bad
                            # host costs a worker's load time before it is replaced)
-    # EXTRACT_BUDGET_USD: a cap on the extraction ledger of all runs together, including the
-    # earlier Anthropic runs ($84.43 on 2026-11-17). The refresh's own calls are priced near
-    # zero (GPU time is billed by Vast), so this only has to sit above that history.
-    budgetUsd: 100
+    # EXTRACT_BUDGET_USD: a cap on the extraction ledger of all runs together, ever ($58 on
+    # 2026-12-28). Extraction on Claude adds about $3-8 a week to it (backend openai: near zero,
+    # as Vast bills the GPU time), so it needs raising about once a year; past it, chunks wait.
+    budgetUsd: 300
     # Chunks the extractor loops on (it repeats one claim until max_tokens; the stream is
-    # stopped at the third repeat) go to this model in one Anthropic Message Batch, half price
+    # stopped at the third repeat) or that hit maxTokens go to this model in one Anthropic Message Batch, half price
     # (ANTHROPIC_API_KEY). Opus 5.5 is the teacher the extractor was distilled from (precision
     # 96/100); about $0.011 a chunk (2026-11-23). maxUsd caps each run's fallback spend, as
     # reserved before submitting: maxTokens of output per request, ~$0.17 at Opus batch prices,

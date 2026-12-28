@@ -238,9 +238,8 @@ The CronJob runs every 30 minutes with `concurrencyPolicy: Forbid` and
 running between DocExtractor refreshes. The CronJob `vendorkb-claims-refresh` runs it weekly (Sunday 03:45).
 Until the sync has written chunks that no extraction has touched, a run is two queries and
 contacts nothing. When such chunks exist and no new document has arrived for
-`claimsRefresh.settleMinutes` (or the backlog fills a run), it wakes the distilled extractor
-(`deploy/vast`: a Vast.ai serverless endpoint that scales to zero; the refresh wakes it and
-replaces bad hosts), extracts every chunk with no finished extraction, maps the
+`claimsRefresh.settleMinutes` (or the backlog fills a run), it extracts every chunk with no
+finished extraction (`claimsRefresh.extract.backend`, below), maps the
 claims not yet mapped under the current taxonomy version (`claimsRefresh.map.maxUsd` per run),
 support-checks the new claims of topic dimensions (`claimsRefresh.support`: the checker, then
 the reviewer for every flagged claim, each with its own `maxUsd` per run; backend anthropic
@@ -259,15 +258,25 @@ once the support check is done, so an unchecked fact is never published (the run
 API and wait for their batches (`--no-wait`: one round; `--mode sync`: no batches;
 `--retry-failed`: ask again what failed 3 times).
 
-Deploy the endpoint (`deploy/vast/README.md`), add the keys to the secret (VAST_API_KEY for the
-extractor, ANTHROPIC_API_KEY for the map and the support check), then enable it with the
-endpoint's name and offer filter:
+**The extractor** is `claimsRefresh.extract.backend`:
+- `anthropic` (the default since 2026-12-28): Claude Haiku 5.5 with the `claims-v3.2` prompt on
+  the Message Batches API. It needs only `ANTHROPIC_API_KEY`; the run submits its batches and
+  waits for them. `extract.anthropic.maxUsd` caps a run's new spend and `extract.budgetUsd` the
+  ledger of all runs; a chunk past either waits for the next run. If the Job is stopped while it
+  waits, the hourly collect stores the batch's results.
+- `openai`: the distilled 9B on Vast (`deploy/vast`: a serverless endpoint that scales to zero; the
+  refresh wakes it and replaces bad hosts), with the `claims-v3.1` prompt it was trained on. To
+  switch back: `--set claimsRefresh.extract.backend=openai` (the `vast` values are kept).
+
+Chunks already extracted are never redone because of a switch. With `anthropic`, add the key and set
+`claimsRefresh.enabled=true`. With `openai`, first deploy the endpoint (`deploy/vast/README.md`),
+then add both keys and set its name and offer filter:
 
 ```
 kubectl -n vendorkb patch secret vendorkb-secret --type merge -p \
   "{\"stringData\":{\"VAST_API_KEY\":\"$VAST_API_KEY\",\"ANTHROPIC_API_KEY\":\"$ANTHROPIC_KEY\"}}"
 helm upgrade vendorkb deploy/helm/vendorkb -n vendorkb --reset-then-reuse-values \
-  --set claimsRefresh.enabled=true \
+  --set claimsRefresh.enabled=true --set claimsRefresh.extract.backend=openai \
   --set claimsRefresh.extract.vast.endpoint=vendorkb-extractor \
   --set-string "claimsRefresh.extract.vast.searchParams=$(. deploy/vast/endpoint.env; echo "$SEARCH_PARAMS")"
 kubectl -n vendorkb create job --from=cronjob/vendorkb-claims-refresh refresh-check  # one run now

@@ -336,7 +336,7 @@ async def _run_with_fallback(conn, client, fallback, ready=None, release=None, *
 
 
 async def test_a_looping_chunk_goes_to_the_fallback_model(vkb_dsn, monkeypatch):
-    monkeypatch.setattr(refresh, "FALLBACK_POLL_S", 0)
+    monkeypatch.setattr(refresh, "BATCH_POLL_S", 0)
     conn = await connect(vkb_dsn)
     try:
         await _fresh(conn)
@@ -363,7 +363,7 @@ async def test_a_looping_chunk_goes_to_the_fallback_model(vkb_dsn, monkeypatch):
 
 async def test_a_looping_backlog_alone_runs_the_fallback_without_waking_the_extractor(
         vkb_dsn, monkeypatch):
-    monkeypatch.setattr(refresh, "FALLBACK_POLL_S", 0)
+    monkeypatch.setattr(refresh, "BATCH_POLL_S", 0)
     conn = await connect(vkb_dsn)
     try:
         await _fresh(conn)
@@ -386,7 +386,7 @@ async def test_a_looping_backlog_alone_runs_the_fallback_without_waking_the_extr
 
 
 async def test_a_fallback_capped_by_its_budget_leaves_the_job_failed(vkb_dsn, monkeypatch):
-    monkeypatch.setattr(refresh, "FALLBACK_POLL_S", 0)
+    monkeypatch.setattr(refresh, "BATCH_POLL_S", 0)
     conn = await connect(vkb_dsn)
     try:
         await _fresh(conn)
@@ -636,5 +636,107 @@ async def test_the_collect_run_never_extracts_new_chunks(vkb_dsn):
             extract_new=False, now=NOW)
         assert (report.new_chunks, report.due, ready.calls) == (1, False, 0)
         assert report.reason == "extraction is left to the extracting run"
+    finally:
+        await conn.close()
+
+
+def _claude(**over) -> VendorkbSettings:
+    """The extractor on the Anthropic API: the refresh's default in the chart."""
+    return VendorkbSettings(_env_file=None, extract_backend="anthropic",
+                            extract_model="claude-haiku-5-5", extract_effort="high",
+                            extract_max_tokens=16000, map_backend="openai",
+                            map_model="anthropic/claude-haiku-5.5", **over)
+
+
+async def _run_claude(conn, client, *, extract_new=True, fallback=None, **over):
+    return await refresh.refresh(
+        conn, settings=_claude(**over), extract_client=client, map_client=NoCalls(),
+        support_client=NoCalls(), embedder=NoCalls(), ready=Ready(), settle_minutes=60,
+        extract_limit=100, map_max_usd=1.0, now=NOW, extract_new=extract_new,
+        fallback_client=fallback)
+
+
+async def test_the_anthropic_backend_extracts_in_message_batches(vkb_dsn, monkeypatch):
+    monkeypatch.setattr(refresh, "BATCH_POLL_S", 0)
+    conn = await connect(vkb_dsn)
+    try:
+        await _fresh(conn)
+        ids = [await _chunk(conn), await _chunk(conn)]
+        client = _fallback_client(*ids)
+        report = await _run_claude(conn, client, extract_run_max_usd=1.0)
+        assert report.extract["done"] == 2 and not refresh.failed(report)
+        [requests] = client.messages.batches.created  # one batch, no direct call
+        assert {r["custom_id"] for r in requests} == set(ids)
+        params = requests[0]["params"]
+        assert params["system"][0]["text"] == extract.SYSTEM_PROMPTS["claims-v3.2"]
+        assert params["output_config"]["effort"] == "high" and params["max_tokens"] == 16000
+        assert await _count(conn, "SELECT count(*) FROM raw_claims"
+                                  " WHERE prompt_version = 'claims-v3.2'") == 2
+        assert report.capabilities_rows and report.capabilities_rows > 0
+    finally:
+        await conn.close()
+
+
+async def test_a_run_cap_holds_new_spend_on_the_anthropic_backend(vkb_dsn, monkeypatch):
+    monkeypatch.setattr(refresh, "BATCH_POLL_S", 0)
+    conn = await connect(vkb_dsn)
+    try:
+        await _fresh(conn)
+        client = _fallback_client(await _chunk(conn))
+        # earlier spend does not count against the run's own cap ...
+        await conn.execute("INSERT INTO extract_batches (batch_id, extractor_model,"
+                           " prompt_version, chunk_ids, est_cost_usd, status)"
+                           " VALUES ('sync-old','m','p','{}',5,'processed')")
+        refused = await _run_claude(conn, client, extract_run_max_usd=1e-6)
+        assert refused.extract["stopped_by_budget"] and client.messages.batches.created == []
+        # ... but it does against the overall budget
+        over = await _run_claude(conn, client, extract_run_max_usd=1.0, extract_budget_usd=5.0)
+        assert over.extract["stopped_by_budget"] and client.messages.batches.created == []
+        assert (await _run_claude(conn, client, extract_run_max_usd=1.0)).extract["done"] == 1
+    finally:
+        await conn.close()
+
+
+async def test_the_collect_run_stores_a_batch_a_stopped_run_left_open(vkb_dsn, monkeypatch):
+    monkeypatch.setattr(refresh, "BATCH_POLL_S", 0)
+    conn = await connect(vkb_dsn)
+    try:
+        await _fresh(conn)
+        client = _fallback_client(await _chunk(conn))
+
+        async def killed():
+            raise RuntimeError("the Job reached its deadline")
+        client.messages.batches.on_retrieve = killed
+        with pytest.raises(RuntimeError, match="deadline"):
+            await _run_claude(conn, client)
+        assert await _count(conn, "SELECT count(*) FROM extractions") == 0
+
+        client.messages.batches.on_retrieve = None
+        report = await _run_claude(conn, client, extract_new=False)
+        assert report.due and report.open_extract_batches == 1
+        assert report.extract["resumed_batches"] == 1 and report.extract["done"] == 1
+        assert len(client.messages.batches.created) == 1  # paid for once
+        assert report.capabilities_rows and report.capabilities_rows > 0
+        assert not (await _run_claude(conn, client, extract_new=False)).due
+    finally:
+        await conn.close()
+
+
+async def test_a_reply_cut_off_at_max_tokens_goes_to_the_fallback(vkb_dsn, monkeypatch):
+    from tests.integration.test_claims_extract import FakeBatches, FakeClient, _message
+
+    monkeypatch.setattr(refresh, "BATCH_POLL_S", 0)
+    conn = await connect(vkb_dsn)
+    try:
+        await _fresh(conn)
+        cid = await _chunk(conn)
+        client = FakeClient(batches=FakeBatches({
+            cid: ("succeeded", _message({"claims": []}, stop_reason="max_tokens"))}))
+        fallback = _fallback_client(cid)
+        fallback.messages.batches.created.append([])  # its batch is batch_2: ids are unique
+        report = await _run_claude(conn, client, fallback=fallback,
+                                   extract_fallback_model="claude-opus-5-5")
+        assert report.extract["errored"] == 1 and report.fallback["done"] == 1
+        assert report.unresolved == 0 and not refresh.failed(report)
     finally:
         await conn.close()

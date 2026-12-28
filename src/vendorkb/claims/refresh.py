@@ -12,6 +12,10 @@ start per sync), unless the backlog already fills a run (``extract_limit``). A d
    ride along), at most ``extract_limit``, then lets the endpoint go (``release``: on Vast,
    destroy its workers, whether the extraction succeeded or not; a failure to release is
    logged, never fatal);
+   With EXTRACT_BACKEND anthropic there is no endpoint: steps 1 and 2 are Message Batches the
+   run submits and waits for (at most ``extract_run_max_usd``). A run stopped while it waits
+   leaves its batch open; the next run of either kind, the collect run included, stores the
+   results (``extract.open_batches``);
 3. maps the claims not yet mapped under the current taxonomy version (``map_max_usd``; claims
    left over wait for the next due run, so an idle refresh never spends);
 4. support-checks the claims of topic dimensions (``support.run`` with ``support_client``: the
@@ -38,7 +42,7 @@ import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, Literal
 
 import httpx
 import psycopg
@@ -51,7 +55,7 @@ from vendorkb.taxonomy import capabilities, mapper
 from vendorkb.taxonomy.load import current_version
 
 log = logging.getLogger(__name__)
-FALLBACK_POLL_S = 30.0  # how often the fallback polls its batch
+BATCH_POLL_S = 30.0  # how often an extraction (or the fallback) polls its batch
 
 
 @dataclass
@@ -72,6 +76,7 @@ class RefreshReport:
     capabilities_rows: int | None = None  # set when the table was rebuilt
     mode: str = "sync"
     open_batches: int = 0  # batch mode: map and support batches open when the run started
+    open_extract_batches: int = 0  # extraction batches an earlier run left without storing
     capabilities_deferred: bool = False  # batch mode: changed, but support work still waits
     # what ``release`` returned after the extraction (on Vast: the destroyed worker ids);
     # None when nothing was released or the release failed
@@ -154,9 +159,27 @@ async def _fallback(conn: psycopg.AsyncConnection, ids: list[str], *,
     log.info("refresh: %d looping chunks go to %s", len(ids), settings.extract_fallback_model)
     async with track(settings.vendorkb_dsn, "extract", stage="fallback") as run:
         fb = await extract.run(conn, ids, client=client, settings=fb_settings, mode="batch",
-                               poll_seconds=FALLBACK_POLL_S)
+                               poll_seconds=BATCH_POLL_S)
         await run.finish("failed" if fb.errored else "succeeded", _details(fb))
     return fb
+
+
+async def _extract(conn: psycopg.AsyncConnection, ids: list[str], *,
+                   settings: VendorkbSettings, client: Any) -> extract.ExtractReport:
+    """Extract ``ids``: Message Batches on the Anthropic backend (first storing any batch left
+    open), at most ``extract_run_max_usd`` of new spend; else calls to the endpoint."""
+    mode: Literal["sync", "batch"] = (
+        "batch" if settings.extract_backend == "anthropic" else "sync")
+    if mode == "batch" and settings.extract_run_max_usd > 0:
+        spent = await extract.spent_usd(conn)
+        settings = settings.model_copy(update={"extract_budget_usd": min(
+            settings.extract_budget_usd, spent + settings.extract_run_max_usd)})
+    async with track(settings.vendorkb_dsn, "extract") as run:
+        ext = await extract.run(conn, ids, client=client, settings=settings, mode=mode,
+                                poll_seconds=BATCH_POLL_S)
+        # as `vendorkb extract` ends it: errored chunks make a failed run
+        await run.finish("failed" if ext.errored else "succeeded", _details(ext))
+    return ext
 
 
 async def refresh(conn: psycopg.AsyncConnection, *, settings: VendorkbSettings,
@@ -213,14 +236,19 @@ async def _refresh(conn: psycopg.AsyncConnection, *, settings: VendorkbSettings,
     kinds = (*mapper.BATCH_KINDS, *support.BATCH_KINDS)
     if batch:
         report.open_batches = await llm_batch.in_flight(conn, kinds)
+    if settings.extract_backend == "anthropic":
+        report.open_extract_batches = len(await extract.open_batches(conn, settings))
     use_fallback = bool(extract_new and settings.extract_fallback_model
                         and fallback_client is not None)
     if use_fallback:
         report.fallback_due = len(await extract.fallback_ids(
             conn, settings.extract_model, settings.extract_fallback_model, limit=extract_limit))
-    report.due = extract_due or report.open_batches > 0 or report.fallback_due > 0
+    report.due = (extract_due or report.open_batches > 0 or report.open_extract_batches > 0
+                  or report.fallback_due > 0)
     if report.due and not extract_due and report.open_batches:
         report.reason += f"; {report.open_batches} batches open"
+    if report.due and not extract_due and report.open_extract_batches:
+        report.reason += f"; {report.open_extract_batches} extraction batches to store"
     if report.due and not extract_due and report.fallback_due:
         report.reason += f"; {report.fallback_due} chunks for the fallback"
     if not report.due:
@@ -232,14 +260,14 @@ async def _refresh(conn: psycopg.AsyncConnection, *, settings: VendorkbSettings,
         try:
             await ready()
             ids = await extract.unextracted_ids(conn, limit=extract_limit)
-            async with track(dsn, "extract") as run:
-                ext = await extract.run(conn, ids, client=extract_client, settings=settings,
-                                        mode="sync")
-                # as `vendorkb extract` ends it: errored chunks make a failed run
-                await run.finish("failed" if ext.errored else "succeeded", _details(ext))
+            ext = await _extract(conn, ids, settings=settings, client=extract_client)
         finally:
             if release is not None:
                 report.released = await _release(release)
+        report.extract = dataclasses.asdict(ext)
+        changed = ext.done > 0
+    elif report.open_extract_batches:
+        ext = await _extract(conn, [], settings=settings, client=extract_client)
         report.extract = dataclasses.asdict(ext)
         changed = ext.done > 0
     if use_fallback:
