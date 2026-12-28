@@ -1403,3 +1403,33 @@ async def test_batch_mode_refuses_openai_and_seed_and_a_held_lock_does_nothing(v
     finally:
         await other.close()
         await conn.close()
+
+
+async def test_filing_rules_beat_aliases_and_the_model(vkb_dsn, tmp_path):
+    conn = await connect(vkb_dsn)
+    try:
+        await _fresh(conn, tmp_path)
+        doc = yaml.safe_load(_extended(tmp_path).read_text())
+        doc["filing"] = [
+            {"phrases": ["Keep copies  for ages"], "dimension": None, "vendor": "othervendor"},
+            {"phrases": ["backed up objects"], "dimension": "retention.maximum_period"},
+            {"phrases": ["backed up objects"], "dimension": None, "vendor": "othervendor"}]
+        path = tmp_path / "rules.yaml"
+        path.write_text(yaml.safe_dump(doc, sort_keys=False))
+        assert (await load.load_taxonomy(conn, path))["filing_rules"] == 3
+        general = await _claim(conn, "Backed  up objects", "Okta")  # an alias of coverage.backup
+        nowhere = await _claim(conn, "backed up objects", "Okta", vendor="othervendor")
+        ruled = await _claim(conn, "keep copies for ages", "Okta", vendor="othervendor")
+        asked = await _claim(conn, "keep copies for ages", "Okta")  # no rule for this vendor
+        client = FakeOpenAI()
+        await _run(conn, client)
+        got = {c: await _mapping(conn, c) for c in (general, nowhere, ruled, asked)}
+        assert (got[general]["dimension_id"], got[general]["dimension_method"]) == (
+            "retention.maximum_period", "alias")
+        for c in (nowhere, ruled):
+            assert (got[c]["dimension_id"], got[c]["dimension_method"]) == (None, "unmapped")
+        assert got[asked]["dimension_method"] == "llm"
+        [call] = [c for c in client.calls if "keep copies" in c["messages"][1]["content"]]
+        assert "othervendor" not in call["messages"][1]["content"]  # not this claim's evidence
+    finally:
+        await conn.close()

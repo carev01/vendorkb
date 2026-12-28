@@ -189,7 +189,10 @@ results `docs/superpowers/taxonomy-v2-claims-v3-2026-11-06.md`):**
   every claim. Claims waiting on a skipped or failed adjudication stay unstamped and are
   retried on the next run. Decisions persist in `map_decisions` (a new candidate makes a new
   question): with nothing new offered the earlier answer is carried, and a re-asked target
-  answered none keeps an earlier answer still offered. Aliases are candidate-search keys, so add
+  answered none keeps an earlier answer still offered. The taxonomy's `filing` section
+  (`filing_rules`) holds reviewed decisions for exact phrases, for every vendor or one, that beat both
+  and may say "nowhere" (`dimension: null`): for a phrase the model misfiles in bulk, as one decision
+  files every claim that uses it ("dml operations": 1,060 facts). Aliases are candidate-search keys, so add
   curated phrasings as `lookup_aliases` (exact lookup only): those ask nothing again. A new
   entity re-asks the phrases near it, and an entity chosen before for a question stays among its
   candidates. Run `taxonomy map --max-usd 0` after a load to count the re-asks

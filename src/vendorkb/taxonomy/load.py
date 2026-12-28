@@ -1,7 +1,7 @@
 """Load the taxonomy v2 YAML (``taxonomy/taxonomy.yaml``, reviewed in git) into its tables.
 
 The YAML has the top-level keys ``version: 2``, ``dimensions``, ``classes``, ``targets``,
-``offerings`` and ``topics`` (the last two may be omitted), and no others:
+``offerings``, ``topics`` and ``filing`` (the last three may be omitted), and no others:
 
 - **dimension** ``{id, name, definition, aliases, [lookup_aliases], [lookup_only], applies_to,
   [value_unit], [platform]}``: one vendor-neutral comparable aspect. ``id`` is ``<family>.<snake>`` with the family one of
@@ -26,6 +26,11 @@ The YAML has the top-level keys ``version: 2``, ``dimensions``, ``classes``, ``t
   ``dimensions`` a non-empty list of dimension ids, each of which must exist. Triggers and cues
   are stored normalized (``text.normalize``: lowercase, whitespace collapsed), nothing else
   changed.
+
+- **filing** ``{phrases, dimension, [vendor]}``: a reviewed decision for these exact capability
+  phrases, which beats every alias and the mapper's model. ``dimension`` is a dimension id, or
+  ``null``: file them nowhere. With ``vendor`` the rule holds for that vendor's claims only (a
+  data-integration tool's "dml operations" says nothing about backup), and beats one without.
 
 ``aliases`` may be omitted (none). ``lookup_aliases`` (dimensions and targets) are matched like
 aliases but are never candidate-search keys of the mapper (``aliases.search`` false): adding one
@@ -162,6 +167,13 @@ class Topic:
 
 
 @dataclass(frozen=True)
+class FilingRule:
+    phrase: str  # normalized
+    vendor: str  # "": every vendor
+    dimension: str | None  # None: the phrase is filed nowhere
+
+
+@dataclass(frozen=True)
 class Taxonomy:
     version: int
     dimensions: list[Dimension]
@@ -169,6 +181,7 @@ class Taxonomy:
     targets: list[Target]
     offerings: list[Offering]
     topics: list[Topic] = field(default_factory=list)
+    filing: list[FilingRule] = field(default_factory=list)
 
     def lineage(self, class_id: str) -> list[str]:
         """``class_id`` first, then its ancestors, nearest first. KeyError if unknown."""
@@ -540,11 +553,30 @@ def _check_alias_owners(ck: _Checker, rows: list[AliasRow]) -> None:
             ck.add(f"{etype} alias {alias!r}{where} is on {' and '.join(ids)}")
 
 
+def _filing(ck: _Checker, raw: Any, dimension_ids: set[str]) -> list[FilingRule]:
+    out: dict[tuple[str, str], FilingRule] = {}
+    for where, item in ck.entries("filing", raw):
+        ck.keys(where, item, ("phrases", "dimension"), ("vendor",))
+        phrases = ck.phrases(where, item, "phrases")
+        vendor = ck.text(where, item, "vendor", required=False) or ""
+        did = item.get("dimension")
+        if did is not None and did not in dimension_ids:
+            ck.add(f"{where}: unknown dimension {did!r}")
+            continue
+        for p in phrases:
+            if (p, vendor) in out:
+                ck.add(f"{where}: {p!r} already has a rule for {vendor or 'every vendor'}")
+            else:
+                out[p, vendor] = FilingRule(p, vendor, did)
+    return list(out.values())
+
+
 def validate(doc: dict[str, Any]) -> Taxonomy:
     """The taxonomy in ``doc``, or a ``TaxonomyError`` listing every problem."""
     ck = _Checker()
     for key in doc:
-        if key not in ("version", "dimensions", "classes", "targets", "offerings", "topics"):
+        if key not in ("version", "dimensions", "classes", "targets", "offerings", "topics",
+                       "filing"):
             ck.add(f"unknown top-level key {key!r}")
     version = doc.get("version")
     if version != FORMAT_VERSION or isinstance(version, bool):
@@ -557,6 +589,7 @@ def validate(doc: dict[str, Any]) -> Taxonomy:
     targets = _targets(ck, doc.get("targets"))
     offerings = _offerings(ck, doc.get("offerings"))
     topics = _topics(ck, doc.get("topics"), {d.id for d, _ in dimensions})
+    filing = _filing(ck, doc.get("filing"), {d.id for d, _ in dimensions})
 
     class_by_id = {c.id: c for c in classes}
     known = set(class_by_id)
@@ -618,7 +651,7 @@ def validate(doc: dict[str, Any]) -> Taxonomy:
                            f" for {class_owner[a]}")
 
     taxonomy = Taxonomy(FORMAT_VERSION, [d for d, _ in dimensions], classes,
-                        [t for t, _ in targets], offerings, topics)
+                        [t for t, _ in targets], offerings, topics, filing=filing)
     _check_alias_owners(ck, taxonomy.alias_rows())
     if ck.problems:
         raise TaxonomyError(ck.problems)
@@ -631,7 +664,7 @@ async def current_version(conn: psycopg.AsyncConnection) -> str | None:
     return None if row is None else str(row[0])
 
 
-_TABLES = ("topic_aspects", "topics", "aliases", "editions", "offerings", "variants",
+_TABLES = ("filing_rules", "topic_aspects", "topics", "aliases", "editions", "offerings", "variants",
            "targets", "object_types", "classes", "dimensions")  # children first
 
 
@@ -659,6 +692,7 @@ async def load_taxonomy(conn: psycopg.AsyncConnection, path: str | Path) -> dict
         "topics": [(t.id, t.name, list(t.triggers)) for t in tax.topics],
         "topic_aspects": [(t.id, a.id, n, a.name, a.query, list(a.cues), list(a.dimensions))
                           for t in tax.topics for n, a in enumerate(t.aspects)],
+        "filing_rules": [(r.phrase, r.vendor, r.dimension) for r in tax.filing],
     }
     columns = {
         "dimensions": "dimension_id, family, name, definition, applies_to, value_unit, platform",
@@ -671,6 +705,7 @@ async def load_taxonomy(conn: psycopg.AsyncConnection, path: str | Path) -> dict
         "aliases": "alias, entity_type, scope, entity_id, search",
         "topics": "topic_id, name, triggers",
         "topic_aspects": "topic_id, aspect_id, ordinal, name, query, cues, dimensions",
+        "filing_rules": "phrase, vendor, dimension_id",
     }
     async with conn.transaction():
         for table in _TABLES:
