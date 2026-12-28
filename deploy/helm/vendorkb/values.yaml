@@ -143,7 +143,7 @@ claimsRefresh:
     limit: 20000           # chunks per run; a backlog this large runs without settling
     warmupSeconds: 3600    # how long to wait for the scaled-to-zero endpoint (a bad
                            # host costs a worker's load time before it is replaced)
-    # EXTRACT_BUDGET_USD: a cap on the extraction ledger of all runs together, ever ($58 on
+    # EXTRACT_BUDGET_USD: a cap on the extraction ledger of all runs together, ever ($89 on
     # 2026-12-28). Extraction on Claude adds about $3-8 a week to it (backend openai: near zero,
     # as Vast bills the GPU time), so it needs raising about once a year; past it, chunks wait.
     budgetUsd: 300

@@ -46,7 +46,8 @@ dimensions:
     authorization server recovery, restore application certificates from backup, Application 
       certificate restore, restore of privileged objects, Privileged object restore, restore to rdm 
       disk, Restore to raw device mapping disk, secondary index restore, database recovery, vm 
-      restore, virtual machine restore, vm restore from backups, vm recovery]
+      restore, virtual machine restore, vm restore from backups, vm recovery,
+      restore of cpu and memory resource allocation settings, vapp recovery as vapp]
   lookup_aliases: [archive mailbox restore, backup restore, bitlocker key restore, cluster recovery, 
       file share restore]
   applies_to: all
@@ -114,7 +115,8 @@ dimensions:
   definition: Items or object types the documentation states are not protected, with the stated 
     reason.
   aliases: [not backed up, unsupported items, excluded items, limitations of coverage, items not 
-      protected, what is not backed up, non-scsi virtual disk controllers]
+      protected, what is not backed up, non-scsi virtual disk controllers,
+      backup of databases with asterisk in name]
   applies_to: all
 # ---------------- protection ----------------
 - id: protection.snapshot
@@ -122,7 +124,8 @@ dimensions:
   definition: Creating and managing native snapshots of the workload, kept in the provider's or 
     array's own format.
   aliases: [snapshot, snapshots, cloud-native snapshot, native snapshot, snapshot orchestration, 
-      snapshot policy, snapshot management, cloud-native snapshots]
+      snapshot policy, snapshot management, cloud-native snapshots,
+      incremental snapshots, snapshot backup of db2 databases]
   lookup_aliases: [database snapshot backup, snapshot backups]
   applies_to: all
 - id: protection.snapshot_replication
@@ -204,7 +207,8 @@ dimensions:
   aliases: [backup copy, secondary copy, copy job, 3-2-1, offsite copy, second copy, auxiliary copy, 
       expired snapshot recovery from replicated copy, Expired snapshot recovery from replica, 
       archival to object storage, export to object storage, Object storage archival, data center 
-      archival location, Archive location type, replication from backup, Backup replication]
+      archival location, Archive location type, replication from backup, Backup replication,
+      extended journal copy, backup copy of vm backups, storage pool backup to copy storage pool]
   lookup_aliases: [backup copy to cloud, recovery point copy]
   applies_to: all
 - id: protection.replication
@@ -212,7 +216,9 @@ dimensions:
   definition: Keeping a ready-to-start copy of a workload on another host, site or cloud.
   aliases: [replication, replica, vm replication, standby copy, live sync, cloud replication, 
       replica vm location, Replica target location, automatic application of subsequent backups to 
-      replica, Automatic replica sync, preseeded volume initial sync, Preseeded initial sync]
+      replica, Automatic replica sync, preseeded volume initial sync, Preseeded initial sync,
+      one-to-many protection, rdm disk replication with odd block count, replication source from
+      backup repositories]
   lookup_aliases: [block-level replication, continuous restore]
   applies_to: all
 - id: protection.continuous_data_protection
@@ -227,7 +233,11 @@ dimensions:
   aliases: [storage snapshot, array snapshot, backup from storage snapshot, hardware snapshot, 
       intellisnap, storage integration, csi snapshot, csi driver, hardware snapshots, snapshots 
       using remote mirroring target volumes, consistent backup of remote mirror source volumes, 
-      Consistent backup of mirror sources, intellisnap backups, intellisnap full backup]
+      Consistent backup of mirror sources, intellisnap backups, intellisnap full backup,
+      vss instant restore, storage system snapshot support, backup of vmware vms from storage
+      snapshots, coordinated ha snapshots, coordinated high availability snapshots, flashcopy types
+      support, snapshot support for storage devices via cim interface, target set based snapshot
+      backups, snapshot support for storage device via cim interface]
   lookup_aliases: [hardware snapshot backup, storage system integration]
   applies_to: [virtualization, app, file, kubernetes]
 - id: protection.discovery_auto_protection
@@ -427,7 +437,8 @@ dimensions:
   name: Data reduction
   definition: Compression and deduplication, including where and at what scope deduplication runs.
   aliases: [deduplication, compression, global deduplication, source-side deduplication, data 
-      reduction, dedup, compressed restore, backup compression]
+      reduction, dedup, compressed restore, backup compression,
+      wan compression, adaptive wan compression level]
   lookup_aliases: [distributed segment processing]
   applies_to: all
 - id: storage.repository_types
@@ -456,7 +467,8 @@ dimensions:
   name: Tape support
   definition: Writing backups to physical or virtual tape, including WORM media.
   aliases: [tape, lto, tape library, virtual tape library, worm tape, tape out, tape archival, tape 
-      backup destination, offsite media tracking, media refresh]
+      backup destination, offsite media tracking, media refresh,
+      recovery from tape, direct recovery from tape]
   lookup_aliases: [barcode reading, barcode verification, worm media detection]
   applies_to: all
 - id: storage.portable_format
@@ -502,7 +514,8 @@ dimensions:
       maximum protected virtual machine instances, Maximum protected instances, maximum backup 
       scopes per app profile, Maximum backup scopes per profile, multiple subscriptions per tenant, 
       appliance storage capacity, maximum appliance storage capacity, storage pool expansion, 
-      unlimited vaults per subscription, Vaults per subscription]
+      unlimited vaults per subscription, Vaults per subscription,
+      assigned repositories per direct connect transporter]
   applies_to: all
 # ---------------- recovery ----------------
 - id: recovery.granularity
@@ -550,7 +563,8 @@ dimensions:
       restore to on-premises sharepoint, restore to on-premises sharepoint server, Restore to 
       on-premises target, rename restored databases, rename restored disks, rename restored vm and 
       virtual disks, Rename on restore, export recovery, restore to recovery or alternate database, 
-      Restore to alternate database]
+      Restore to alternate database,
+      cross-site recovery of protected virtual machines]
   lookup_aliases: [cross-client restore, cross-cluster backup and restore, cross-cluster recovery, 
       cross-cluster restore, cross-device restore, restore to different mailbox, restore to original
       or new location, system copy restore]
@@ -600,7 +614,8 @@ dimensions:
       cloud vm recovery, restore vms to cloud as cloud vms, vm restore to cloud as vm instances, VM 
       restore to cloud instance, restore to google compute engine from backup, restore to amazon ec2,
     Restore to native cloud instance, target provisioning for destination hypervisors, Destination 
-      target provisioning]
+      target provisioning,
+      cross-platform replication, cross-hypervisor replication]
   lookup_aliases: [recovery to cloud, virtual machine conversion]
   applies_to: [virtualization, cloud.compute, endpoint, kubernetes]
 - id: recovery.instant
@@ -808,7 +823,8 @@ dimensions:
       Restore browse display limit, immediate export download limit, Export download limit, maximum 
       mandatory parents for root object, Mandatory parent limit, maximum records per page when 
       browsing backups, Browse page size limit, maximum restored file size without zip64, Maximum 
-      restored file size, sas link validity period, Shared access link validity]
+      restored file size, sas link validity period, Shared access link validity,
+      parallel restore operations on the same vm]
   applies_to: all
   value_unit: items per job
 - id: recovery.bare_metal
@@ -831,7 +847,9 @@ dimensions:
   name: Failover and failback
   definition: Switching to replicas and back, including planned and test failovers.
   aliases: [failover, failback, planned failover, test failover, failover plan, uncommitted move 
-      with rollback, Rollback of uncommitted move, reverse protection]
+      with rollback, Rollback of uncommitted move, reverse protection,
+      replication continues during failover test, automatic commit or rollback after commit policy
+      timeout]
   applies_to: all
 - id: recovery.network_settings
   name: Network identity preservation on restore
@@ -845,7 +863,8 @@ dimensions:
 - id: recovery.resource_transforms
   name: Resource transformation on restore
   definition: Modifying resource definitions or manifests during restore.
-  aliases: [transforms, resource modifiers, manifest transformation, restore transforms]
+  aliases: [transforms, resource modifiers, manifest transformation, restore transforms,
+      storage class mapping during restore]
   lookup_aliases: [storage class mapping, storage class mapping on restore]
   applies_to: [kubernetes]
 - id: security.immutability
@@ -854,7 +873,8 @@ dimensions:
   aliases: [immutability, immutable backups, object lock, worm, retention lock, immutable storage, 
       hardened repository, backup data immutability, immutability for operational backups, immutable
       backup copies, worm immutable backups, object lock immutability, immutable vault, immutable 
-      cloud backup destination, Immutable backup destination, worm storage, WORM storage support]
+      cloud backup destination, Immutable backup destination, worm storage, WORM storage support,
+      safeguarded snapshots]
   lookup_aliases: [worm protection]
   applies_to: all
 - id: security.immutability_level
@@ -874,7 +894,8 @@ dimensions:
   definition: Which copies are covered by immutability, such as primary backups, copies, archives or
     snapshots.
   aliases: [immutable snapshots, immutable copies, immutable archives, immutability for archive 
-      storage tiers]
+      storage tiers,
+      extended journal copy immutable retention and restore]
   applies_to: all
 - id: security.encryption_at_rest
   name: Encryption at rest
@@ -894,7 +915,8 @@ dimensions:
       connection, certificate-based secure connection, Certificate-based connection authentication, 
       https-only web ui access, ssl encrypted web ui communication, Console transport encryption, 
       server certificate validation using root or intermediate ca certificates, Server certificate 
-      validation]
+      validation,
+      vra encryption]
   lookup_aliases: [ssl certificate verification]
   applies_to: all
 - id: security.customer_managed_keys
@@ -1068,7 +1090,9 @@ dimensions:
   definition: Letting external security tools report incidents so the product marks restore points 
     or reacts.
   aliases: [incident api, xdr integration, edr integration, mark as infected, third-party ioa signal
-      integration]
+      integration,
+      microsoft defender alert details in tagged checkpoints, automatic tagged checkpoint on threat
+      alert]
   applies_to: all
 - id: cyber.siem_integration
   name: SIEM and SOAR integration
@@ -1121,7 +1145,10 @@ dimensions:
 - id: cyber.recovery_orchestration
   name: Recovery orchestration
   definition: Orchestrated recovery plans with steps, testing and reports.
-  aliases: [recovery orchestration, recovery plan, runbook, orchestrated failover, dr orchestration]
+  aliases: [recovery orchestration, recovery plan, runbook, orchestrated failover, dr orchestration,
+      run script in site recovery job, automatic resume of paused recovery plan, start vms in site
+      recovery job, 'automated failover, recovery and testing workflows', boot delay between vm
+      groups]
   lookup_aliases: [boot priority ordering, recovery run books]
   applies_to: all
 - id: cyber.security_posture
@@ -1196,7 +1223,8 @@ dimensions:
       notifications until last retry, Retry notification suppression, send email via oauth 2.0 
       account, oauth 2.0 modern authentication for email sending, OAuth 2.0 email sending, generic 
       webhook integration with oauth 2.0 client credentials authentication, oauth 2.0 client 
-      credentials webhook authentication, Webhook authentication]
+      credentials webhook authentication, Webhook authentication,
+      journal size warning threshold, scratch journal size warning threshold, target rpo alert]
   lookup_aliases: [certificate expiration alert, certificate expiration warning, certificate expiry 
       alert, disk space low alert, license expiration alert, license expiration notification, low 
       disk space alert, malware detection alerts, quota alert threshold, storage capacity alerts, 
@@ -1221,7 +1249,8 @@ dimensions:
   aliases: [rest api, api, powershell, cli, terraform, automation, sdk, api access, rest api access, 
       public api, command-line interface, powershell cmdlets, 'restore using powershell direct, vix api
       or vsphere automation api', Programmatic restore interface, command line restore, api key 
-      revocation, api token revocation, API credential revocation]
+      revocation, api token revocation, API credential revocation,
+      recovery plan management via rest api, volume snapshot location management via cli]
   lookup_aliases: [command-line backup, command-line backup script, powershell backup job submission]
   applies_to: all
   platform: true
@@ -1323,7 +1352,8 @@ dimensions:
       archive policies, scheduled retention policy application, Scheduled retention policy, manual 
       start of archival policy, Manual archival start, archive hard deletion, hard delete after 
       archive, Permanent deletion after archive, disable automations during archiving, Bypassing 
-      automation during archiving, unix archiving, network share archiving]
+      automation during archiving, unix archiving, network share archiving,
+      recall on stub file read]
   lookup_aliases: [hard delete archived records, stubbing]
   applies_to: all
 - id: governance.legal_hold
@@ -1463,7 +1493,8 @@ dimensions:
   aliases: [edition comparison, included features, add-on, bundle, edition includes, enterprise-only
       plugin, enterprise-only plugin availability, switching between standalone and bundle plans, 
       add-on license requirement, add-on license required, add-on licenses required, requires entra 
-      id p1 or p2 license, Prerequisite license]
+      id p1 or p2 license, Prerequisite license,
+      microsoft defender xdr integration license eligibility]
   applies_to: all
   platform: true
 - id: vendor.unlimited_storage
@@ -1566,7 +1597,8 @@ dimensions:
   aliases: [incremental backup, incremental backups, incremental backup of changed items, full 
       backup fallback for objects without incremental support, Full backup fallback, full backup 
       every session, Always full backup, forever forward incremental backup, forever incremental 
-      backup, infinite incremental backups]
+      backup, infinite incremental backups,
+      snapshot difference incremental backup]
   lookup_aliases: [copy-only database backup, full database backup, full snapshot]
   applies_to: all
 - id: coverage.configurable_exclusions
@@ -1669,7 +1701,8 @@ dimensions:
   definition: The length of time a backup stays immutable before the lock expires.
   aliases: [custom immutability period, default minimum immutability period, change immutability 
       period, default immutability period, default minimum immutability duration, immutability for 
-      specific duration]
+      specific duration,
+      safeguarded snapshot retention period]
   lookup_aliases: [worm retention period]
   applies_to: all
   value_unit: days
@@ -1853,7 +1886,8 @@ dimensions:
   aliases: [restore with original object id, restore object id mapping, recovery log with id mapping,
     recovery log with old-to-new id mapping, Identifier mapping on restore, restore mapping by 
       alternate keys, restore mapping with alternate keys, change dbid after recovery, Database 
-      identifier change on recovery]
+      identifier change on recovery,
+      preserve bios uuid after recovery]
   applies_to: all
 - id: coverage.clustered_configurations
   name: Clustered and high-availability configurations
@@ -1880,7 +1914,8 @@ dimensions:
   name: Consistency groups
   definition: Grouping several volumes, disks, databases or machines so they are protected or 
     replicated together at one consistent point in time.
-  aliases: [consistency groups]
+  aliases: [consistency groups,
+      volume group snapshots, cross-vpg crash consistency]
   applies_to: all
 - id: protection.lan_free_transfer
   name: LAN-free and SAN transport
@@ -1940,7 +1975,8 @@ dimensions:
   definition: Checking that stored backup data is complete and uncorrupted, such as checksum, CRC or
     file-system health checks, on a schedule or on demand.
   aliases: [scheduled data verification, scheduled full data verification, md5 and sha256 checksum 
-      validation, Checksum algorithms]
+      validation, Checksum algorithms,
+      logical block protection, automatic repository self-healing, scheduled repository self-healing]
   applies_to: all
 - id: security.tenant_isolation
   name: Tenant data isolation
@@ -2061,7 +2097,8 @@ dimensions:
   name: CSI snapshot backup
   definition: Backing up volumes by taking snapshots through the Container Storage Interface 
     standard.
-  aliases: [csi backup]
+  aliases: [csi backup,
+      csi data mover backup]
   applies_to:
   - kubernetes
 - id: protection.logical_backup
@@ -2069,6 +2106,26 @@ dimensions:
   definition: Whether databases can be backed up at the logical level (dump or export) rather than 
     as files or blocks.
   aliases: [logical backup and recovery, logical backup, logical database backup]
+  applies_to: all
+- id: protection.journal_sizing
+  name: Recovery journal size
+  definition: >-
+    How large the journal that holds a continuously protected workload's recovery points can or must
+    be: default, minimum, maximum and hard limits, percentages of the protected volume, and scratch
+    journals. Not how long its history reaches back, and not an alert about it.
+  aliases: [
+      journal size, maximum journal size, journal size limit, journal hard limit, unlimited journal
+      size, minimum journal size, scratch journal size, journal sizing, initial journal size,
+      journal size as percentage of volume]
+  applies_to: all
+- id: protection.initial_seeding
+  name: Initial copy seeding
+  definition: >-
+    Starting a replica, backup copy or cloud backup from data already at the destination or shipped
+    on a device, so that the first full transfer does not cross the network.
+  aliases: [
+      replica seeding, preseeded volume, preseeded disk, seed backup, initial seeding, offline
+      seeding, seeding device, cloud seeding, physical seeding, seed the initial backup]
   applies_to: all
 - id: security.custom_ssl_certificate
   name: Custom TLS certificates
@@ -2117,6 +2174,24 @@ dimensions:
   name: Multi-vendor backup reporting
   definition: Collecting and reporting on backup jobs from other vendors' backup products.
   aliases: [backup solution data collection, multi-vendor backup reporting]
+  applies_to: all
+- id: operations.wan_acceleration
+  name: WAN acceleration
+  definition: >-
+    Reducing or speeding up backup and replication traffic over slow links with caching, compression
+    or deduplication of the traffic itself. Not bandwidth throttling.
+  aliases: [
+      wan accelerator, wan optimization, network acceleration, wan traffic compression, wan
+      accelerator cache]
+  applies_to: all
+- id: operations.support_logs
+  name: Support log collection
+  definition: >-
+    Collecting logs or diagnostic data from the product for troubleshooting or for the vendor's
+    support, including remote collection and support bundles.
+  aliases: [
+      log collection, remote log collection, support bundle, diagnostic data collection, diagnostic
+      log collection]
   applies_to: all
 - id: cyber.security_change_monitoring
   name: Security change monitoring
@@ -2169,6 +2244,15 @@ dimensions:
   name: Disaster recovery as a service
   definition: A vendor-hosted standby environment that protected workloads can fail over to.
   aliases: [disaster recovery as a service, draas]
+  applies_to: all
+- id: recovery.tagged_recovery_points
+  name: Tagged and manual recovery points
+  definition: >-
+    Creating a recovery point on demand in a continuous or scheduled stream, or labelling a recovery
+    point so that it can be found and chosen for recovery.
+  aliases: [
+      tagged checkpoint, manual checkpoint, checkpoint tagging, manual recovery point, user-defined
+      checkpoint, tagged recovery point, bookmark recovery point]
   applies_to: all
 - id: security.identity_provisioning
   name: User provisioning from an identity provider
@@ -2841,7 +2925,7 @@ targets:
   - {id: gremlin, name: Cosmos DB for Gremlin, aliases: [cosmos db gremlin]}
 - {id: azure.blob, name: Azure Blob Storage, class: cloud.object, aliases: [azure blob, blob storage,
     azure blob storage, azure storage account, azure archival locations, azure archive, azure 
-      archive storage]}
+      archive storage], lookup_aliases: [azure storage, microsoft azure storage]}
 - {id: azure.data_lake, name: Azure Data Lake Storage, class: cloud.object, aliases: [adls, data 
       lake storage gen2]}
 - {id: azure.files, name: Azure Files, class: cloud.file, aliases: [azure files, azure file shares, 
@@ -2897,7 +2981,7 @@ targets:
         vmware_cloud_foundation, name: VMware Cloud Foundation, aliases: [vmware cloud foundation, 
           vcf, vmware vcf]}]}
 - {id: vmware_cloud_director, name: VMware Cloud Director, class: virtualization.hypervisor, aliases: [
-    vcloud director, cloud director]}
+    vcloud director, cloud director], lookup_aliases: [vcd, vcd vapp, vcd vapps, vcd site]}
 - {id: microsoft_hyper_v, name: Microsoft Hyper-V, class: virtualization.hypervisor, aliases: [
       hyper-v, hyperv, microsoft hyper-v, hyper-v replica, microsoft system center virtual machine 
       manager, scvmm, system center virtual machine manager], variants: [{id: azure_local, name: 
@@ -2920,7 +3004,8 @@ targets:
     aliases: [scale computing, hypercore]}
 - {id: hpe_morpheus_vm, name: HPE Morpheus VM Essentials, class: virtualization.hypervisor, aliases: [
     hpe morpheus, morpheus vm essentials, hpe vm essentials, hpe morpheus enterprise/vm essentials 
-      (hvm), hpe morpheus enterprise, hpe morpheus enterprise software]}
+      (hvm), hpe morpheus enterprise, hpe morpheus enterprise software], lookup_aliases: [hvm, hvm
+      hypervisor, hvm sites, hpe morpheus enterprise software (hvm)]}
 - {id: sangfor_hci, name: Sangfor HCI, class: virtualization.hypervisor, aliases: [sangfor, sangfor 
       asv, sangfor hci]}
 - {id: ovirt, name: oVirt, class: virtualization.hypervisor, aliases: [ovirt, ovirt kvm, ovirt on 
@@ -2984,7 +3069,8 @@ targets:
 - {id: microsoft_sharepoint_server, name: Microsoft SharePoint Server, class: app.collaboration, 
     aliases: [sharepoint server, sharepoint on-premises, sharepoint 2016]}
 - {id: hcl_domino, name: HCL Domino, class: app.collaboration, aliases: [domino, lotus notes, hcl 
-      notes, lotus domino, ibm domino, ibm notes]}
+      notes, lotus domino, ibm domino, ibm notes], lookup_aliases: [nsf databases, nsf database,
+      domino db2, domino db2 enabled notes databases, nsf db2 database]}
 - {id: active_directory, name: Microsoft Active Directory, class: app.directory, aliases: [active 
       directory, ad, ad ds, on-premises active directory, active directory domain services], 
     variants: [{id: ad_lds, name: Active Directory Lightweight Directory Services (AD LDS), aliases: [
@@ -3328,6 +3414,16 @@ targets:
       agentcore, aws bedrock]}
 - {id: aws.ecr, name: Amazon ECR, class: cloud, aliases: [amazon ecr, amazon elastic container 
       registry, aws ecr]}
+- {id: container_registry, name: Container registries, class: cloud, aliases: [container registry,
+      container registries, container image registry, container image registries, artifact
+      registries, oci container registries], variants: [{id: azure, name: Azure Container Registry
+        (ACR), aliases: [azure container registry, azure container registry (acr)]}, {id: google,
+      name: Google Artifact Registry (Container Registry), aliases: [google artifact registry,
+        google container registry, google container registry (gcr)]}, {id: oracle, name: Oracle
+        Cloud Infrastructure Registry (OCIR), aliases: [oracle cloud infrastructure registry
+          (ocir), oracle cloud infrastructure container registry (ocir), oracle container registry
+          (ocir)]}, {id: huawei, name: Huawei SoftWare Repository for Container (SWR), aliases: [
+          huawei software repository for container (swr)]}]}
 - {id: aws.eks_anywhere, name: Amazon EKS Anywhere, class: kubernetes, aliases: [amazon eks anywhere,
     eks anywhere]}
 - {id: aws.elastic_vmware_service, name: Amazon Elastic VMware Service, class: 
@@ -4875,6 +4971,11 @@ offerings:
   id: dell.openstack_dpe
   name: Dell OpenStack Data Protection Extension
   aliases: [openstack data protection extension, openstack dpe]
+  editions: []
+- vendor: Zerto
+  id: zerto.in_cloud
+  name: Zerto In-Cloud for AWS
+  aliases: [zerto in-cloud, zerto in-cloud for aws, zic]
   editions: []
 topics:
 - id: ransomware_protection

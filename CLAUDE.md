@@ -322,7 +322,7 @@ credit and the job list. How to read it:
 - Large waves of chunks come from upstream DocExtractor runs: re-crawls, and image descriptions
   (`> **Figure:**`) added to pages some hours after a crawl.
 - A normal week costs about $1 to $1.50 on Anthropic for the fallback, map and support, plus the
-  extraction: about $0.5 per 1,000 chunks with Haiku in batches (an estimate until the first run),
+  extraction: about $0.4 per 1,000 chunks with Haiku in batches (6,727 chunks, $2.61, 10 minutes),
   or $1 to $3 a week on Vast.
 
 **Running it by hand** (after the user's go-ahead)
@@ -352,6 +352,9 @@ A taxonomy change needs no deploy, only a load.
    user chose targets only for the 38 it does support.
 3. An offering is something sold separately, not a feature or a deployment detail. Trial editions are
    left out. Product names follow the vendor's current branding.
+   Also list recurring claims filed under a dimension that does not fit: a missing dimension hides
+   there (Zerto's journal limits sat under storage capacity, 2026-12-28). Offering the mapper more
+   candidates is no cure (8 instead of 5: better on new vendors' claims, worse on the older set).
 4. Give the user the list with claim counts and let them choose; they often drop items.
 5. Edit `taxonomy/taxonomy.yaml`, update the version pinned in
    `test_the_shipped_taxonomy_keeps_the_production_version`
