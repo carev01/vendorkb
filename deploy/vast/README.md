@@ -69,7 +69,7 @@ worker: 41 chunks failed on 2026-11-23), so the refresh streams the extraction c
 (`EXTRACT_STREAM`, set by Helm with the endpoint). The extractor also loops on about 2.5% of chunks
 (it repeats one claim until `max_tokens`, on every attempt): the stream is stopped at the third
 repeat (error `repetition`), and the refresh hands those chunks, and any it left at `length`, to
-`claimsRefresh.extract.fallback.model` (Opus 5.5) in one Anthropic Message Batch. Between requests,
+`claimsRefresh.extract.fallback.model` (Opus 5.6) in one Anthropic Message Batch. Between requests,
 `wake` checks the endpoint's workers:
 
 - **Failed:** a worker in `error` or `rebooting` is destroyed, and its machine is added to the

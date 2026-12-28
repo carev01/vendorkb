@@ -108,7 +108,7 @@ stack.
     once below $5 of Vast credit and sets a stopped endpoint active). The Vast calls are streamed (`EXTRACT_STREAM`:
     the proxy answers 504 after ~60 s); a reply repeating one claim 3 times is stopped
     (`repetition`), and chunks left at `repetition`, `length` or `max_tokens` go to
-    `EXTRACT_FALLBACK_MODEL` (Opus 5.5) in one Anthropic batch, at most
+    `EXTRACT_FALLBACK_MODEL` (Opus 5.6) in one Anthropic batch, at most
     `EXTRACT_FALLBACK_MAX_USD` a run; such chunks alone make a run due, without waking Vast.
   - Message Batches (BACKLOG 37, `llm_batch.py`; tables `llm_batches`, `llm_batch_items`):
     `taxonomy map`, `claims support` and `taxonomy propose` default to batch mode on the
@@ -125,7 +125,7 @@ stack.
       whose verdicts stand) asks whether the page section the quote comes from shows each
       positive claim of a topic dimension (`claim_support`). Never judge a claim by its quote alone:
       until 2026-12-28 both steps did, and about 86% of what they rejected was true;
-    - the reviewer (`SUPPORT_REVIEW_MODEL`, Opus 5.5 at effort low) re-asks every claim the
+    - the reviewer (`SUPPORT_REVIEW_MODEL`, Opus 5.6 at effort low) re-asks every claim the
       checker flagged;
     - `capabilities build` leaves out only the rejected claims (`Built.support_excluded`). A
       flagged claim stays until its review, and each verdict is per claim, so nothing goes stale.
@@ -337,6 +337,11 @@ credit and the job list. How to read it:
 - A collect now: `kubectl -n vendorkb create job --from=cronjob/vendorkb-claims-collect NAME`.
 - Do not lower the extraction concurrency to cure failing chunks: read the output first (the 504s were
   the proxy's timeout, cured by streaming).
+
+**Models are pinned on purpose** (Anthropic has no "latest" id, and an unpriced model is refused). When
+checking a refresh, look whether a newer one is out for a role in use: extraction and map (Haiku),
+support check (Sonnet), review and fallback (Opus). A switch is the Helm value or config default plus its
+price in `extract.PRICES_PER_MTOK`.
 
 **Deploying:** the image is `sha-<7-character commit>`, built on a push to main that changes `src/`,
 the dependencies or the Dockerfile (a docs or taxonomy commit has no image).

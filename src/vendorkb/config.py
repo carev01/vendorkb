@@ -83,7 +83,7 @@ class VendorkbSettings(BaseSettings):
     # max_tokens per extraction request (both backends; thinking counts against it). Chunks
     # cut off at it are retried with `vendorkb extract --retry-errored` after raising it.
     extract_max_tokens: int = 2000
-    # Claude's effort ("low" .. "max"); Opus 5.5 always thinks, so effort is its only control.
+    # Claude's effort ("low" .. "max"); Opus always thinks, so effort is its only control.
     extract_effort: str = "low"
     # Price override (USD per million tokens) for a model not in extract.PRICES_PER_MTOK;
     # both must be set (> 0) to take effect.
@@ -118,7 +118,7 @@ class VendorkbSettings(BaseSettings):
     support_api_key: str = ""
     support_model: str = "claude-sonnet-5-6"  # not the extractor's model: it misses its own errors
     support_effort: str = "high"
-    support_review_model: str = "claude-opus-5-5"
+    support_review_model: str = "claude-opus-5-6"
     support_review_effort: str = "low"
     support_concurrency: int = 8  # calls in flight per step
     # MCP server (`vendorkb mcp`): the bearer token every request must carry (required), and

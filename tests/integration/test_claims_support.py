@@ -496,7 +496,7 @@ async def test_the_default_anthropic_backend_prices_each_step_from_tokens(vkb_ds
         report = await support.run(conn, client=fake, settings=settings, check_max_usd=1.0,
                                    review_max_usd=1.0)
         check, review = fake.calls
-        assert (check["model"], review["model"]) == ("claude-sonnet-5-6", "claude-opus-5-5")
+        assert (check["model"], review["model"]) == ("claude-sonnet-5-6", "claude-opus-5-6")
         assert check["output_config"]["effort"] == "high"
         assert review["output_config"]["effort"] == "low"
         assert check["output_config"]["format"] == {"type": "json_schema",
