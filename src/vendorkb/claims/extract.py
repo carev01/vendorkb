@@ -101,6 +101,7 @@ PRICES_PER_MTOK: dict[str, tuple[float, float]] = {
     "anthropic/claude-haiku-5.5": (0.10, 0.50),  # the same model through OpenRouter
     "claude-sonnet-5-6": (2.00, 10.00),
     "claude-opus-5-5": (4.00, 20.00),
+    "claude-opus-5-6": (4.00, 20.00),
 }
 BATCH_DISCOUNT = 0.5
 # Prompt caching (the system prompt is a cache breakpoint): a cache write costs 1.25x the input
@@ -111,6 +112,7 @@ CACHE_READ_MULTIPLIERS: dict[str, float] = {
     "claude-haiku-5-5": 0.1,
     "claude-sonnet-5-6": 0.05,
     "claude-opus-5-5": 0.05,
+    "claude-opus-5-6": 0.05,
 }
 DEFAULT_CACHE_READ_MULTIPLIER = 0.1
 # The pre-submit estimate: prompt characters / 3 (generous for the tokenizer) in, and the
