@@ -317,10 +317,10 @@ async def test_limit_caps_each_group_and_reports_totals(vkb_dsn, monkeypatch):
         assert one.vendor_totals["facts"] == {"examplevendor": 4, "othervendor": 1}
         assert one.vendor_totals["product_wide"] == {"examplevendor": 2}
         assert "product_level" not in one.vendor_totals  # empty, so not cut
-        # with one example per vendor: that vendor's first row, the one the sample would show
+        # with one example per vendor: its first "yes", else its first row
         assert {v: f.vendor for v, f in one.vendor_examples["facts"].items()} == {
             "examplevendor": "examplevendor", "othervendor": "othervendor"}
-        assert one.vendor_examples["facts"]["examplevendor"].claim_id == one.facts[0].claim_id
+        assert one.vendor_examples["facts"]["examplevendor"].support == "supported"
         unbounded = await capabilities.query(conn, CapFilter(target="okta", vendor="examplevendor"))
         assert len(unbounded.facts) == 4 and unbounded.totals["facts"] == 4
         assert unbounded.vendor_totals == {}  # nothing cut, nothing counted
@@ -691,5 +691,47 @@ async def test_query_marks_a_fact_whose_chunk_was_superseded_after_the_build(vkb
         assert (await _caps(conn))[fact]["evidence_superseded"] is False  # as built
         res = await capabilities.query(conn, CapFilter(vendor="examplevendor"))
         assert [(f.claim_id, f.evidence_superseded) for f in res.facts] == [(str(fact), True)]
+    finally:
+        await conn.close()
+
+
+async def test_facts_carry_the_wording_that_limits_them(vkb_dsn):
+    conn = await connect(vkb_dsn)
+    try:
+        v = await _fresh(conn)
+        no = await _claim(conn, "coverage.backup", "okta", class_id="saas.identity",
+                          support="not_supported", capability="backup", target_scope="guest users",
+                          quote="Guests are not backed up.", mapped_version=v)
+        for support in ("supported", "partial"):
+            await _claim(conn, "coverage.backup", "okta", class_id="saas.identity",
+                         support=support, mapped_version=v)
+        for kw in ({"vendor": "othervendor"}, {"object_type": "user"}):  # another header
+            await _claim(conn, "coverage.backup", "okta", class_id="saas.identity",
+                         mapped_version=v, **kw)
+        await conn.execute("UPDATE chunks SET text = %s WHERE chunk_id = (SELECT chunk_id FROM"
+                           " raw_claims WHERE claim_id = %s)",
+                           ("Doc\nA\n\nUsers are backed up.\n\nLimitations\n"
+                            "Guests are not backed up.", no))
+        await capabilities.build(conn)
+        res = await capabilities.query(conn, CapFilter(target="okta", vendor="examplevendor"))
+        [fact] = [f for f in res.facts if f.claim_id == str(no)]
+        assert (fact.target_scope, fact.quote_heading, fact.supported_beside) == (
+            "guest users", "Limitations", 2)
+        assert {f.supported_beside for f in res.facts if f.support != "not_supported"} == {0}
+    finally:
+        await conn.close()
+
+
+async def test_a_cut_groups_example_is_a_yes_when_the_vendor_has_one(vkb_dsn):
+    conn = await connect(vkb_dsn)
+    try:
+        v = await _fresh(conn)
+        for day, support in ((3, "not_supported"), (2, "not_supported"), (1, "supported")):
+            await _claim(conn, "coverage.backup", "okta", class_id="saas.identity",
+                         support=support, capability=f"c{day}", mapped_version=v,
+                         fetched_at=T0 + timedelta(days=day))
+        await capabilities.build(conn)
+        res = await capabilities.query(conn, CapFilter(target="okta"), limit=1)
+        assert res.vendor_examples["facts"]["examplevendor"].support == "supported"
     finally:
         await conn.close()

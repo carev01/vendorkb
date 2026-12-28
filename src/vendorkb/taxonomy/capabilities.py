@@ -54,12 +54,13 @@ rather than the less specific rows of the vendor.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field, fields
+from dataclasses import MISSING, dataclass, field, fields, replace
 from typing import Any, NamedTuple
 
 import psycopg
 
 from vendorkb.claims.support import NOT_REJECTED
+from vendorkb.headings import nearest
 from vendorkb.store import retire_superseded
 from vendorkb.taxonomy.aspects import _lineage, dimension_applies
 from vendorkb.taxonomy.cluster import normalize
@@ -130,7 +131,16 @@ class Fact:
     doc_version: str | None  # documents.fetched_at, ISO 8601
     taxonomy_version: str
     evidence_superseded: bool  # the claim is on an earlier version of its page
-    section_path: list[str]  # the headings over the quote: a list item or table row needs them
+    section_path: list[str]  # the headings of the quote's chunk: a list item or table row needs them
+    target_scope: str | None  # what within the target, as the page words it ("shared mailboxes")
+    offering_raw: str | None  # the page's wording, also when it names no offering we know
+    edition_raw: str | None
+    # filled after the rows are read (``_with_context``), not columns:
+    quote_heading: str | None = None  # a nearer heading than section_path's (``headings.nearest``)
+    # not_supported only: facts of the same vendor, product, offering, edition, dimension, target,
+    # variant and object type that say supported or partial. Most negatives are an exception to
+    # one of these.
+    supported_beside: int = 0
 
 
 @dataclass(frozen=True)
@@ -305,7 +315,8 @@ _FACT_COLUMNS = (
     " c.conflict_group::text, c.is_current, r.capability_raw, r.target_raw, r.evidence_quote,"
     " r.chunk_id::text, d.url, d.title, c.doc_version, c.taxonomy_version,"
     # the stored marker is as old as the last build; the chunk's own state is read now
-    " (c.evidence_superseded OR ch.superseded_at IS NOT NULL), ch.section_path")
+    " (c.evidence_superseded OR ch.superseded_at IS NOT NULL), ch.section_path,"
+    " r.target_scope, r.offering, r.edition")
 _FROM = (" FROM capabilities c JOIN raw_claims r ON r.claim_id = c.claim_id"
          " JOIN chunks ch ON ch.chunk_id = r.chunk_id JOIN documents d ON d.doc_id = ch.doc_id"
          " LEFT JOIN dimensions dim ON dim.dimension_id = c.dimension_id")
@@ -315,7 +326,7 @@ _ORDER = (" ORDER BY c.vendor, c.product NULLS FIRST, c.offering_id NULLS FIRST,
           " c.doc_version DESC, c.claim_id")
 
 
-_N_FACT = len(fields(Fact))
+_N_FACT = sum(f.default is MISSING for f in fields(Fact))  # the columns; the rest are computed
 
 
 def _fact(row: tuple) -> Fact:
@@ -325,6 +336,44 @@ def _fact(row: tuple) -> Fact:
     return Fact(*values)
 
 
+# what the first line of a printed fact names
+_HEADER = ("vendor, product, offering_id, edition_id, dimension_id, target_id, variant_id,"
+           " object_type_id")
+
+
+async def _with_context(conn: psycopg.AsyncConnection, version: str,
+                        facts: list[Fact]) -> dict[str, Fact]:
+    """``facts`` by claim id with ``quote_heading`` and ``supported_beside`` filled in."""
+    texts: dict[str, str] = {}
+    chunks = sorted({f.chunk_id for f in facts})
+    for i in range(0, len(chunks), CONTEXT_PAGE):
+        cur = await conn.execute("SELECT chunk_id::text, text FROM chunks"
+                                 " WHERE chunk_id = ANY(%s::uuid[])",
+                                 (chunks[i:i + CONTEXT_PAGE],))
+        texts.update({str(c): str(t) for c, t in await cur.fetchall()})
+    beside: dict[str, int] = {}
+    negatives = [f.claim_id for f in facts if f.support == "not_supported"]
+    if negatives:
+        cur = await conn.execute(
+            # one pass over the vendors' rows, not one lookup per negative
+            "WITH n AS MATERIALIZED (SELECT * FROM capabilities WHERE taxonomy_version = %s"
+            "  AND claim_id = ANY(%s::uuid[]))"
+            f" SELECT n.claim_id::text, h.n FROM n JOIN (SELECT {_HEADER}, count(*) AS n"
+            "  FROM capabilities WHERE support IN ('supported', 'partial')"
+            "  AND taxonomy_version = %s AND vendor = ANY(%s) AND dimension_id = ANY(%s)"
+            f"  GROUP BY {_HEADER}) h ON "
+            + " AND ".join(f"h.{c} IS NOT DISTINCT FROM n.{c}" for c in _HEADER.split(", ")),
+            (version, negatives, version,
+             sorted({f.vendor for f in facts if f.support == "not_supported"}),
+             sorted({f.dimension_id for f in facts if f.support == "not_supported"})))
+        beside = {str(c): int(n) for c, n in await cur.fetchall()}
+    return {f.claim_id: replace(
+        f, supported_beside=beside.get(f.claim_id, 0),
+        quote_heading=nearest(texts.get(f.chunk_id, ""), f.evidence_quote,
+                              [f.title or "", *(f.section_path or [])])) for f in facts}
+
+
+CONTEXT_PAGE = 500  # chunk texts read at a time
 CONFLICT_MEMBERS = 10  # members listed per conflict group (``Conflict.size`` counts them all)
 
 
@@ -403,6 +452,10 @@ async def query(conn: psycopg.AsyncConnection, f: CapFilter,
         f"SELECT {grp} AS grp, count(*) OVER (PARTITION BY {grp}) AS total,"
         f" row_number() OVER (PARTITION BY {grp}{_ORDER}) AS pos,"
         f" row_number() OVER (PARTITION BY {grp}, c.vendor{_ORDER}) AS vendor_pos,"
+        # the vendor's example in a cut group: a "yes" first, as a negative is mostly an exception
+        f" row_number() OVER (PARTITION BY {grp}, c.vendor"
+        f" ORDER BY (c.support IN ('supported', 'partial')) DESC{_ORDER.replace(' ORDER BY', ',')})"
+        " AS example_pos,"
         f" {_FACT_COLUMNS}, count(*) OVER (PARTITION BY {grp}, c.vendor) AS vendor_total{_FROM}"
         " WHERE c.taxonomy_version = %(ver)s"
         " AND (%(vendors)s::text[] IS NULL OR lower(c.vendor) = ANY(%(vendors)s::text[]))"
@@ -427,7 +480,7 @@ async def query(conn: psycopg.AsyncConnection, f: CapFilter,
     else:  # round-robin across vendors: rank by the row's position within its vendor
         sql = (f"SELECT * FROM (SELECT s.*, row_number() OVER (PARTITION BY s.grp ORDER BY"
                f" s.vendor_pos, s.pos) AS rr FROM ({sql}) s) t"
-               " WHERE t.rr <= %(limit)s OR t.vendor_pos = 1 ORDER BY t.rr")
+               " WHERE t.rr <= %(limit)s OR t.example_pos = 1 ORDER BY t.rr")
     cur = await conn.execute(sql, params)
     result = CapResult(totals={"facts": 0, "product_level": 0, "product_wide": 0,
                                "unresolved_target": 0})
@@ -437,13 +490,21 @@ async def query(conn: psycopg.AsyncConnection, f: CapFilter,
                                      "unresolved_target": result.unresolved_target}
     firsts: dict[str, list[tuple[int, Fact]]] = {}
     for row in await cur.fetchall():
-        # grp, total, pos, vendor_pos, the fact, vendor_total, rr
-        fact = _fact(row[4:4 + _N_FACT])
+        # grp, total, pos, vendor_pos, example_pos, the fact, vendor_total, rr
+        fact = _fact(row[5:5 + _N_FACT])
         result.totals[row[0]] = int(row[1])
-        if limit is None or int(row[5 + _N_FACT]) <= limit:
+        if limit is None or int(row[6 + _N_FACT]) <= limit:
             groups[row[0]].append(fact)
-        if int(row[3]) == 1:
-            firsts.setdefault(row[0], []).append((int(row[4 + _N_FACT]), fact))
+        if int(row[4]) == 1:
+            firsts.setdefault(row[0], []).append((int(row[5 + _N_FACT]), fact))
+    full = await _with_context(conn, version, [
+        *(f for rows in groups.values() for f in rows),
+        *(f for g, ranked in firsts.items() if result.totals[g] > len(groups[g])
+          for _, f in ranked)])
+    for rows in groups.values():
+        rows[:] = [full[f.claim_id] for f in rows]
+    firsts = {g: [(n, full.get(f.claim_id, f)) for n, f in ranked]
+              for g, ranked in firsts.items()}
     for g, rows in groups.items():
         if result.totals[g] > len(rows):
             # a cut group shows a sample; per vendor, its count and first row say who else

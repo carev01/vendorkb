@@ -180,23 +180,46 @@ def format_fact(n: int, f: Fact) -> str:
         _value(f),
         f"conditions: {f.conditions}" if f.conditions else "") if q]
     when = f"document fetched {f.doc_version[:10]}" if f.doc_version else "document date unknown"
-    if not f.is_current and not f.evidence_superseded:  # a superseded row says why below
-        when += "; a newer document says otherwise"
+    # only inside a conflict: a key's older rows mostly say the same as its newest. A superseded
+    # row says why below
+    if f.conflict_group and not f.is_current and not f.evidence_superseded:
+        when += "; a page fetched later says otherwise"
     lines = [f"[{n}] {f.vendor} · {f.product or 'unknown product'}"
              f"{f' ({where})' if where else ''} | {f.dimension_id} | {target} | "
              f"{f.support.upper()}"]
+    lines.append(f"    claim: {_claim(f)}")
     if quals:
         lines.append("    " + "; ".join(quals))
     quote = " ".join(f.evidence_quote.split())
     if len(quote) > QUOTE_SHOWN:
         quote = quote[:QUOTE_SHOWN] + " […]"
-    lines.append(f'    quote: "{quote}"')
+    under = f' (under "{f.quote_heading}")' if f.quote_heading else ""
+    lines.append(f'    quote{under}: "{quote}"')
     source = (f"    source: {f.title or 'untitled'}{_headings(f)} — {f.url or 'no url'}"
               f" (chunk {f.chunk_id}; {when})")
     if f.evidence_superseded:
         source += EARLIER_VERSION
     lines.append(source)
     return "\n".join(lines)
+
+
+def _claim(f: Fact) -> str:
+    """What the fact itself says, in the page's words: the header above it names only the
+    dimension and the target, which is wider. A negative says how much stands against it."""
+    text = f.capability_raw
+    if f.target_scope:
+        text += f' — for "{f.target_scope}"'
+    if f.offering_raw and not f.offering_id:
+        text += f' — in "{f.offering_raw}"'
+    if f.edition_raw and not f.edition_id:
+        text += f' — edition "{f.edition_raw}"'
+    if f.support == "not_supported":
+        text += " — NOT supported; this denies only what this line says"
+        if f.supported_beside:
+            text += (f", while {f.supported_beside} other fact"
+                     f"{'s say' if f.supported_beside > 1 else ' says'} supported under the same"
+                     " dimension and target")
+    return text
 
 
 def _headings(f: Fact) -> str:
@@ -232,6 +255,10 @@ def _vendor_example(vendor: str, n: int, f: Fact | None) -> str:
     if len(quote) > EXAMPLE_QUOTE_SHOWN:
         quote = quote[:EXAMPLE_QUOTE_SHOWN] + " […]"
     target = f" | {f.target_id}" if f.target_id else ""
+    if f.support == "not_supported":  # the vendor has no "yes" here: say what the "no" is about
+        target += f" | {f.capability_raw}" + (f' for "{f.target_scope}"' if f.target_scope else "")
+        if f.supported_beside:
+            target += f" (but {f.supported_beside} supported under the same heading)"
     return (f'- {vendor} ({n}): {f.support.upper()}{target} — "{quote}" — '
             f"{f.title or 'untitled'} — {f.url or 'no url'} (chunk {f.chunk_id})"
             + (EARLIER_VERSION if f.evidence_superseded else ""))
@@ -293,7 +320,7 @@ def format_capabilities(res: CapResult, limit: int,
     if res.conflicts:
         parts.append(f"{len(res.conflicts)} conflict group(s): the same vendor, product, "
                      "dimension and target with different support or values; report both "
-                     "sides with their sources (the newer document is marked current).")
+                     "sides with their sources (the page fetched last is marked current).")
     structured["hint"] = res.hint
     if res.hint:
         parts.append(f"No facts. {res.hint}")
@@ -706,7 +733,9 @@ def build_server(backend: Backend, label: str = "main",
         "them) covers all its dimensions at once, with the facts grouped by aspect and `limit` "
         "shared among the aspects; it is exclusive with `dimension`. `query` narrows the other "
         "filters to facts whose quote or conditions contain its words, for a detail finer than "
-        "a dimension (e.g. dimension operations.reports with query \"schedule email\"). A vendor "
+        "a dimension (e.g. dimension operations.reports with query \"schedule email\"). A "
+        "not_supported fact denies only what its claim line says, usually one exception, never the "
+        "whole dimension or target: report it with its scope. A vendor "
         "missing here is not evidence of absence: check it with search_docs."))
     async def query_capabilities(
             dimension: str | None = None, topic: str | None = None, target: str | None = None,

@@ -33,7 +33,8 @@ def _fact(**kw) -> Fact:
                 evidence_quote="Snapshots of  RDS\ninstances are immutable", chunk_id="k1",
                 url="https://docs.example/rds", title="Protecting RDS",
                 doc_version="2026-11-01T00:00:00+00:00", taxonomy_version="2-abc",
-                evidence_superseded=False, section_path=[])
+                evidence_superseded=False, section_path=[], target_scope=None,
+                offering_raw=None, edition_raw=None)
     return Fact(**{**base, **kw})
 
 
@@ -159,7 +160,8 @@ async def test_query_capabilities_cites_every_fact():
     assert 'quote: "Snapshots of RDS instances are immutable"' in text  # whitespace collapsed
     assert "source: Protecting RDS — https://docs.example/rds (chunk k1;" in text
     assert "value max 35 days; conditions: Enterprise edition" in text
-    assert "a newer document says otherwise" in text
+    assert "a page fetched later says otherwise" in text
+    assert "    claim: immutable snapshots\n" in text
     assert "Product-wide facts (no specific workload): 1" in text and "[3]" in text
     assert "1 conflict group(s)" in text
     assert r.structured_content["facts_total"] == 2
@@ -201,9 +203,38 @@ def test_superseded_fact_does_not_claim_a_newer_document_contradicts_it():
     # not current because its page was re-synced, not because another document disagrees
     text = ms.format_fact(1, _fact(evidence_superseded=True, is_current=False))
     assert "from an earlier version of the page" in text
-    assert "a newer document says otherwise" not in text
-    # a current-version row that a newer document outranks keeps its phrase
-    assert "a newer document says otherwise" in ms.format_fact(1, _fact(is_current=False))
+    assert "says otherwise" not in text
+    # an older row of its key mostly agrees with the newest one: only a conflict is worth the note
+    assert "says otherwise" not in ms.format_fact(1, _fact(is_current=False))
+    assert "a page fetched later says otherwise" in ms.format_fact(
+        1, _fact(is_current=False, conflict_group="g1"))
+
+
+def test_a_negative_says_what_it_denies_and_what_stands_against_it():
+    text = ms.format_fact(1, _fact(support="not_supported", capability_raw="backup",
+                                   target_scope="Shared with me items", supported_beside=12))
+    assert ('claim: backup — for "Shared with me items" — NOT supported; this denies only what this'
+            " line says, while 12 other facts say supported under the same dimension and target"
+            in text)
+    alone = ms.format_fact(1, _fact(support="not_supported", supported_beside=0))
+    assert "this denies only what this line says\n" in alone
+
+
+def test_a_fact_shows_wordings_the_taxonomy_does_not_know():
+    text = ms.format_fact(1, _fact(offering_raw="Express", edition_raw="Gold",
+                                   quote_heading="Before you begin"))
+    assert 'claim: immutable snapshots — in "Express" — edition "Gold"' in text
+    assert 'quote (under "Before you begin"): "Snapshots' in text
+    known = ms.format_fact(1, _fact(offering_raw="Express", offering_id="ex.express"))
+    assert 'in "Express"' not in known  # the header names it
+
+
+def test_a_vendor_whose_example_is_a_negative_says_what_is_denied():
+    line = ms._vendor_example("Acme", 3, _fact(support="not_supported", capability_raw="backup",
+                                               target_scope="public folders",
+                                               supported_beside=4))
+    assert ('NOT_SUPPORTED | aws.rds | backup for "public folders" (but 4 supported under the same'
+            ' heading) — "Snapshots') in line
 
 
 def test_a_cut_result_names_every_vendor_with_its_count():
