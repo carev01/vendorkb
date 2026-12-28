@@ -64,7 +64,7 @@ REVIEW_PROMPT_VERSION = "review-v1"
 # Room for the thinking the effort allows (the calibration's replies averaged about 100 thinking
 # tokens for Haiku at high, 40 for Opus at low); a reply cut off at it is unusable, asked again
 # later. Each call is estimated at this much output, so a budget bounds the worst case.
-MAX_TOKENS = 4000
+MAX_TOKENS = 2500  # thinking counts; the longest of 1,781 Sonnet replies took 1,365 (2026-12-28)
 # Statuses no retry can fix: a bad key, no credit, no permission, an unknown model.
 FATAL_STATUS = frozenset({401, 402, 403, 404})
 CHARS_PER_TOKEN = 4

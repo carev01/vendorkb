@@ -492,11 +492,11 @@ async def test_the_default_anthropic_backend_prices_each_step_from_tokens(vkb_ds
         version = await _fresh(conn, tmp_path)
         claim = await _fact(conn, version, RETENTION, "generic advice")
         fake = FakeAnthropic({"generic advice": False})
-        settings = VendorkbSettings(_env_file=None)  # the defaults: Anthropic, Haiku then Opus
+        settings = VendorkbSettings(_env_file=None)  # the defaults: Anthropic, Sonnet then Opus
         report = await support.run(conn, client=fake, settings=settings, check_max_usd=1.0,
                                    review_max_usd=1.0)
         check, review = fake.calls
-        assert (check["model"], review["model"]) == ("claude-haiku-5-5", "claude-opus-5-5")
+        assert (check["model"], review["model"]) == ("claude-sonnet-5-6", "claude-opus-5-5")
         assert check["output_config"]["effort"] == "high"
         assert review["output_config"]["effort"] == "low"
         assert check["output_config"]["format"] == {"type": "json_schema",
@@ -504,13 +504,13 @@ async def test_the_default_anthropic_backend_prices_each_step_from_tokens(vkb_ds
         assert (check["system"], review["system"]) == (support.CHECK_SYSTEM,
                                                        support.REVIEW_SYSTEM)
         assert check["max_tokens"] == support.MAX_TOKENS
-        haiku = (500 * 0.10 + 100 * 0.50) / 1e6
+        sonnet = (500 * 2.00 + 100 * 10.00) / 1e6
         opus = (500 * 4.00 + 100 * 20.00) / 1e6
-        assert report.check.spent_usd == pytest.approx(haiku)
+        assert report.check.spent_usd == pytest.approx(sonnet)
         assert report.review.spent_usd == pytest.approx(opus)
         row = (await _rows(conn))[claim]
         assert row[0] is False and row[2] is False
-        assert row[4] == pytest.approx(haiku + opus)
+        assert row[4] == pytest.approx(sonnet + opus)
     finally:
         await conn.close()
 
