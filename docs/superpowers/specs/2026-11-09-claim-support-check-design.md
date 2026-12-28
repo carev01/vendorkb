@@ -143,6 +143,14 @@ calibration:
 The cost is about $3.75 for the checker and about $7.90 for the reviewer, on about 2,100 flagged
 facts.
 
+**2026-12-28: the checker is Sonnet 5.6 at effort high**, since Haiku now extracts the claims too. On
+the same 1,078 gold facts it catches 44/100 unsupported facts and flags 20/978 supported ones (Haiku:
+41 and 32; Sonnet at effort low: 38 and 17). On 703 claims Haiku extracted, labelled blind by Opus and
+Fable (every claim either checker flagged, and 200 of the rest), it caught 24 unsupported claims to
+Haiku's 16; both missed about 17 (estimated from 5 in 200). Most of those are true facts with a quote
+that does not name the capability. It costs about $0.0012 a claim in batches. Earlier Haiku verdicts
+stand; only claims with no verdict are asked.
+
 ## Not in scope
 
 - Claims outside topic dimensions.

@@ -121,7 +121,8 @@ stack.
     over twice after a crash.
   - `vendorkb claims support` (`claims/support.py`, BACKLOG 36; spec
     `specs/2026-11-09-claim-support-check-design.md`):
-    - the checker (`SUPPORT_MODEL`, Haiku 5.5 at effort high) asks whether the quote shows each
+    - the checker (`SUPPORT_MODEL`, Sonnet 5.6 at effort high since 2026-12-28; Haiku 5.5 before,
+      whose verdicts stand) asks whether the quote shows each
       positive claim of a topic dimension (`claim_support`);
     - the reviewer (`SUPPORT_REVIEW_MODEL`, Opus 5.5 at effort low) re-asks every claim the
       checker flagged;
@@ -309,9 +310,10 @@ suite before pushing, not only the tests of the file you changed.
 (`chunks` with `superseded_at IS NULL` and no row in `extractions`), open `llm_batches`, the Vast
 credit and the job list. How to read it:
 - An `extract` row `failed` with a few `errored` chunks is by design: the fallback takes them.
-- Capabilities are rebuilt only once the support review is done. The review reserves about 20 times
-  its real cost, so $1 admits about 24 claims per collect, and a queue of 100 takes about five hourly
-  collects. To clear it at once: `vendorkb claims support --check-max-usd 1 --review-max-usd 7`.
+- Capabilities are rebuilt only once the support review is done. The review reserves over 10
+  times its real cost, so $1 admits about 38 claims per collect, and a queue of 100 takes about three
+  hourly collects; the Sonnet check reserves about 10 times its own ($10 admits ~750). To clear both at
+  once: `vendorkb claims support --check-max-usd 10 --review-max-usd 5`.
 - A `refresh` that fails within seconds: read the job's log. With the Vast extractor (backend
   `openai`) the usual cause is Vast credit below $5
   (2026-11-29, 2026-12-27): nothing is lost, the chunks wait, and it needs credit from the user and a

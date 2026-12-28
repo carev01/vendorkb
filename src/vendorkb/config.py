@@ -116,7 +116,7 @@ class VendorkbSettings(BaseSettings):
     support_backend: Literal["anthropic", "openai"] = "anthropic"
     support_base_url: str = ""
     support_api_key: str = ""
-    support_model: str = "claude-haiku-5-5"
+    support_model: str = "claude-sonnet-5-6"  # not the extractor's model: it misses its own errors
     support_effort: str = "high"
     support_review_model: str = "claude-opus-5-5"
     support_review_effort: str = "low"

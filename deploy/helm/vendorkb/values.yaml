@@ -181,11 +181,16 @@ claimsRefresh:
   # Calibration: docs/superpowers/specs/2026-11-09-claim-support-check-design.md.
   support:
     backend: anthropic
-    model: claude-haiku-5-5
+    # Sonnet since 2026-12-28, as Haiku extracts: on Haiku's own claims it caught about 56% of the
+    # unsupported ones (Haiku 37%), for about $0.0012 a claim. Claims already checked are not
+    # asked again.
+    model: claude-sonnet-5-6
     effort: high
     reviewModel: claude-opus-5-5
     reviewEffort: low
-    maxUsd: 5.0            # checker, per due run
+    # The checker, per due run. Batches reserve the worst case, about $0.013 a claim (10x the real
+    # cost), so $10 admits ~750 claims; the rest go with the next hourly collect.
+    maxUsd: 10.0
     reviewMaxUsd: 1.0      # reviewer, per due run
   resources:
     requests: {cpu: 250m, memory: 1Gi}
